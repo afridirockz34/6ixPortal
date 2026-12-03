@@ -31,6 +31,9 @@ plausible figure to make the report look complete.
 | Key | What it renders | Notes |
 |---|---|---|
 | `client` | Cover: name, domain, market, date, prepared_by | Required |
+| `about` | The opener: what this report is | `heading`, `body[]`, `covers[]`. See below — not optional in practice |
+| `recommendations` | The flat list of everything we would do | `lede`, `rows[]` of `action`/`area`/`priority` |
+| `checks` | The body: every individual thing checked, grouped | `group`, `score`, `lede`, `items[]`, `verdict`. **The most important block in the file** |
 | `health` | The arc gauge and the lead score | `score` 0-100, `note` for which categories fed it |
 | `summary` | Executive summary prose | A list of paragraphs |
 | `headlines` | The stat tiles under the summary | `value`, `label`, `note`, `direction` (`up`/`down`), `good` (bool) |
@@ -256,31 +259,214 @@ that calls correct markup a mistake loses the room.
 
 1. **Cover** — client name, domain, market, audit date, prepared-by line. This is
    a sales document representing the agency; it should look like one.
-2. **Executive summary** — the arc gauge carries "SEO Health Score: XX/100" (see
+2. **`about` — what this report is.** Three or four plain sentences before
+   anything is scored. See "The two blocks before any evidence" below. This is
+   not optional and it is not a preamble to skip.
+3. **Executive summary** — the arc gauge carries "SEO Health Score: XX/100" (see
    `audit-methodology.md`'s scoring section) beside 3-5 sentences. Lead with the
    single biggest finding, not a generic opener. State plainly, in business
    terms, what it is costing them; save the detailed numbers for the sections.
-3. **Headline stat tiles** — two to four numbers a skimming reader takes away.
+4. **Headline stat tiles** — two to four numbers a skimming reader takes away.
    One of them should be something they can be pleased about if the data
    supports it; a wall of red reads as a sales trick.
-4. **Scorecard** — one meter row per category from `audit-methodology.md`, each
-   with its 0-100 sub-score, its weight, and a one-line verdict that stands on
+5. **`recommendations` — what we would do.** Every recommendation in the report
+   as one flat table: what, which area, how urgent. Also below.
+6. **Scorecard** — one row per category from `audit-methodology.md`, each with
+   its 0-100 sub-score, its letter grade and a one-line verdict that stands on
    its own. A category that was not run has `"score": null` and says so, rather
    than scoring zero.
-5. **The competitor chart** — usually the most persuasive thing in the report.
+7. **The competitor chart** — usually the most persuasive thing in the report.
    Do not bury it.
-6. **The rank grid**, for a local client — the one finding a prospect can check
+8. **The rank grid**, for a local client — the one finding a prospect can check
    against their own phone in ten seconds, which is exactly what makes it
    persuasive. Omit it for anyone whose customers do not come from a catchment.
-7. **Website speed** — what the site does when somebody opens it.
-8. **One section per weakness** with a real finding. Finding, why it matters in
-   business terms, severity, and a one-sentence teaser of what addressing it
-   involves.
-9. **The two plans** — what a twelve-month engagement covers and what a
-   six-month one covers, side by side. See below.
-10. **Closing** — names the service that addresses the findings (not a generic
+9. **Website speed** — what the site does when somebody opens it.
+10. **`checks` — the body of the report.** Every individual thing we looked at,
+    grouped by area, each one the same shape. See "The check" below.
+11. **One section per weakness** with a real finding. Finding, why it matters in
+    business terms, severity, and a one-sentence teaser of what addressing it
+    involves. These are the few findings big enough to argue; the forty small
+    ones are checks.
+12. **The two plans** — what a twelve-month engagement covers and what a
+    six-month one covers, side by side. Second-to-last, immediately before the
+    closing: they are what the reader chooses between once they have read the
+    findings, and placed earlier they interrupt the evidence.
+13. **Closing** — names the service that addresses the findings (not a generic
     "contact us for SEO help") and a clear, specific next step. The only place
     the report explicitly pitches.
+
+---
+
+## The two blocks before any evidence
+
+A client read a finished audit and said the whole introduction had failed —
+that the problem was **the reader does not know what they are reading**. That
+is a structural fault, not a wording one, and two blocks fix it.
+
+### `about` — what this report is
+
+Three or four sentences, before the score. What we looked at, how we looked at
+it, and what the rest of the pages contain.
+
+```json
+"about": {
+  "heading": "What this report is",
+  "body": [
+    "We looked at northsideplumbing.ca the way Google looks at it, and then the way somebody searching for a plumber in Toronto looks at it. Everything in here was read off the live site, off Google's own measurement tools, or off third-party data we've named where we've used it.",
+    "Nothing in this report is a projection. Where we couldn't measure something, we've said so instead of estimating it.",
+    "It's about forty minutes to read in full. If you only read one page, read the next one."
+  ],
+  "covers": [
+    {"section": "Executive summary", "says": "the one score, and the three things behind it"},
+    {"section": "Scorecard",         "says": "each area we checked, scored out of 100"}
+  ]
+}
+```
+
+The reader has probably never commissioned an SEO audit. They do not know
+whether this is a sales document, a technical report or a bill, and until they
+do, every section is read twice. A third of a page removes the question.
+
+`covers` is the contents list, and it earns its place for the same reason: a
+reader who can see that page nine is about their Google Business Profile reads
+pages one to eight differently.
+
+### `recommendations` — what we would do
+
+Everything the report recommends, in one flat table, before any of the
+evidence. Three columns and nothing else.
+
+```json
+"recommendations": {
+  "lede": "Everything we'd do, in one list. The pages after it are the evidence behind each line.",
+  "rows": [
+    {"action": "Build service pages for the emergency callout searches",
+     "area": "Organic keyword visibility", "priority": "Critical"},
+    {"action": "Cut the page weight so the site loads on a phone",
+     "area": "Website speed", "priority": "Critical"}
+  ]
+}
+```
+
+- **An action, not a method.** "Rewrite the page titles and meta descriptions"
+  is a row. "Export the current titles, map them against the target keywords,
+  rewrite each to 55 characters and resubmit the sitemap" is the engagement,
+  handed over free — the same line as "name it, don't fix it", in the place it
+  is easiest to cross. The checker flags a row over fourteen words for exactly
+  this.
+- **Every row has an area**, and the area is the section of the report the
+  evidence sits in. That is what makes the list navigable rather than a wish
+  list.
+- **Priority is the severity rubric** — Critical / High / Medium / Low, from
+  `audit-methodology.md`, not a fresh judgment.
+
+A reader who stops after this page still knows what they would be buying. A
+reader who carries on now knows what every later section is building towards.
+
+---
+
+## The check
+
+**The body of the report is one shape, repeated.** It is the single most
+important thing in this file, because it is what the client pointed at and
+said "this is the language I'm seeking".
+
+```json
+"checks": [
+  { "group": "On-page",
+    "score": 58,
+    "lede": "These are the parts of your homepage Google reads before it reads anything else. We've shown you what's on the page now, so you can check each one against your own page source.",
+    "items": [
+      { "name": "Meta Description",
+        "state": "fail",
+        "says": "Your homepage has no meta description, so Google writes its own from whatever text it finds first.",
+        "evidence": "No meta description tag found on the page.",
+        "why": "The meta description is the grey text under the title in a search result. It doesn't affect ranking, but it's most of what decides whether somebody clicks." }
+    ],
+    "verdict": "The titles and descriptions are the quickest of these to put right." }
+]
+```
+
+Five parts, every time, in this order:
+
+| Part | What it is | The rule |
+|---|---|---|
+| `name` | The **thing** checked | A noun phrase. Never a finding. |
+| `state` | `pass` / `fail` / `warn` / `info` | Renders as the mark on the right. |
+| `says` | What we found, one sentence | Second person, plain, no jargon unexplained. |
+| `evidence` | What is actually on their page | Verbatim. This is what makes it checkable. |
+| `why` | Why the *thing* matters at all | Generic, not about them. One sentence. |
+
+### `name` is the thing, not the finding
+
+> ✅ `Title Tag` · `Local Business Schema` · `Website Load Speed` · `H1 Heading`
+>
+> ❌ `Your title tags are 12 characters too long` · `Twelve pages have no
+> description` · `Load speed is hurting conversions`
+
+A heading that is a finding has to be **read** before it can be skipped, which
+is the opposite of what a heading is for. The reader scans the left edge for
+the subject and the right edge for the mark, and stops at the ones that matter
+to them. That is the entire reading mechanic of the reference document, and a
+finding in the heading breaks it.
+
+The checker flags a name that runs over eight words, carries a standalone
+number, or contains a finite verb.
+
+### `why` is about the thing, not about them
+
+> "Title tags are how a search engine works out what a page is about, and they
+> are the blue line somebody clicks in a result."
+
+Not "your title tags are letting you down". The same sentence appears in every
+report we ever write about a title tag, and that is correct — the reader does
+not already know what a canonical is, and the check costs one sentence to make
+self-contained. The finding is in `says`; `why` is the education.
+
+### `evidence` is verbatim, and in three shapes
+
+A string, a label/value list, or a table.
+
+```json
+"evidence": "https://northsideplumbing.ca/"
+
+"evidence": [ {"label": "Title", "value": "Northside Plumbing | Toronto"},
+              {"label": "Length", "value": "28"} ]
+
+"evidence": { "columns": ["Image", "Where it sits", "Alt text"],
+              "rows": [ ["hero-van.jpg", "Top of the page", "— none —"] ] }
+```
+
+**A table always names its columns.** The client's complaint, across the whole
+report, was that "the columns are not clear titles about the section". An
+unlabelled column is a number the reader has to reverse-engineer, and the
+checker refuses a `rows` with no `columns`.
+
+The evidence is the point of the check. "Your title is too short" is an
+assertion; the title itself with its character count beside it is something the
+reader can confirm in their own page source in ten seconds — and a reader who
+confirms one finding believes the next forty. **It must agree with `says`.**
+A `says` reading "at 31 characters" over an evidence box reading `28` is the
+one mistake in this block that costs the account.
+
+### Every group has a `lede`
+
+One sentence before the first check, saying what the reader is looking at.
+"This shows the top ten searches bringing people to your site, ordered by how
+many." Not optional — this is the other half of the same complaint.
+
+### Checks and weakness `sections` are different things
+
+A `check` is small, mechanical and self-contained: one thing, its state, its
+evidence. There are thirty or forty of them and most are a `pass`.
+
+A `section` is a finding big enough to argue — the backlink profile, the
+competitor gap — with a severity rating and a paragraph of why it matters to
+*this business*. There are five or six.
+
+Putting a weakness section in `checks` strips the argument out of it. Putting
+forty checks in `sections` gives the report forty severity ratings and no
+shape.
 
 ### `plans` — the same two options in every audit
 
@@ -430,6 +616,17 @@ Concretely:
 - **Quote their search terms.** `ranking higher for "criminal defence"
   searches` — otherwise the reader has to work out where the term ends and the
   sentence resumes.
+- **Say "you" and "your", constantly.** This is the one tone rule the audit
+  does *not* share with the strategy document. A strategy is a letter about
+  what we will do, and "you" belongs in its warm sentences and nowhere else —
+  the benchmark runs 3 uses per 1,000 words. An audit is about the reader's own
+  website, sentence by sentence, and the subject of nearly every sentence in it
+  is theirs. The reference report the client approved runs about **80 per
+  1,000**: "your page loads slowly", "your website is using the recommended
+  protocol", "we found your phone number but not your address". The passive
+  alternative — "page load speed is slow" — is exactly the ownerless prose the
+  client has rejected twice. `check_audit_report.py` allows 70 per 1,000 and is
+  only there to catch a report that is all address and no evidence.
 - **Read every stat line left to right, once.** Figure first, then the words
   that finish the sentence: "**111** search terms where you are already in the
   top three", not "Terms you reach the top three for … 111 of the 498 we can

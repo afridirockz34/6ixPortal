@@ -59,6 +59,15 @@ STRUCTURAL_HEADING_HINTS = (
     "where the traffic is going",
     "where you show up on the map",
     "executive summary",
+    # The blocks that tell a reader what they are holding, and the groups of
+    # atomic checks. A check carries a pass/fail mark rather than a severity
+    # rating — the severity rubric grades a weakness section, and applying it
+    # to "Favicon" would be asking for a Critical/High/Medium judgment on
+    # whether a site has a favicon.
+    "what this report is",
+    "checks:",
+    "evidence:",
+    "recommendation:",
 )
 
 CTA_HEADING_HINTS = (
@@ -134,15 +143,35 @@ META_COMMENTARY = [
      "defending the draft against an objection the client never raised"),
 ]
 SECOND_PERSON = re.compile(r"\b(?:you|your|you're|yours)\b", re.IGNORECASE)
-# Raised from 8.0 to match the strategy. The client-letter benchmark runs 3.0
-# and uses "you" in its warmest sentences — "you'll receive a monthly report".
-# A limit tight enough to push a writer off those works against the voice.
-SECOND_PERSON_LIMIT = 14.0    # per 1,000 words
+# THIS LIMIT WAS THE WRONG SIGN, for the same reason the strategy's four
+# thresholds were: it was calibrated against the wrong document.
+#
+# 14 per 1,000 came from the client-letter benchmark, which runs 3.0. That
+# is right for a strategy — a letter about what *we* will do, where "you"
+# belongs in the warm sentences and nowhere else. An audit is the opposite
+# document. It is about the reader's own website, sentence by sentence, and
+# the subject of nearly every sentence in it is theirs: "your page", "your
+# title tag", "your site is using the recommended protocol".
+#
+# Measured against the third-party audit the client sent as the voice he
+# wants, the body runs roughly **80 second-person uses per 1,000 words**.
+# A 14 ceiling fails that document four times over, and a writer obeying it
+# produces the passive, ownerless prose the client has rejected twice
+# ("your page loads slowly" becomes "page load speed is slow").
+#
+# So the ceiling is now high enough that the reference passes comfortably,
+# and exists only to catch a report that is all address and no evidence.
+SECOND_PERSON_LIMIT = 70.0    # per 1,000 words
 # Two "you"s in a short section is 29 per 1,000 words. Draw a rate only from a
 # sample worth drawing one from.
 SECOND_PERSON_MIN_COUNT = 8
+# "your company" is a writer avoiding the firm's name. "your Business Profile"
+# is the proper name of a Google product, and a local audit says it in every
+# other sentence — the negative lookahead is there because the check fired on
+# a correct report and a gate that fails good work gets switched off.
 YOUR_BUSINESS = re.compile(
-    r"\byour (?:company|business|firm|practice|organisation|organization)\b", re.IGNORECASE)
+    r"\byour (?:company|business|firm|practice|organisation|organization)\b"
+    r"(?!\s+(?:Profile|Listing|Page))", re.IGNORECASE)
 
 # ── The rest of the house voice ───────────────────────────────────────────
 # Everything above predates the voice recalibration. These are the rules the
@@ -303,6 +332,13 @@ def strip_markup(text: str) -> str:
     """
     text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", text)
     text = re.sub(r"(?s)<!--.*?-->", " ", text)
+    # A group of atomic checks carries pass/fail marks, not a severity rating.
+    # Its heading is the area — "On-page", "Local SEO" — so once the tags are
+    # gone it is indistinguishable from a weakness section and the severity
+    # check flags every one of them. The renderer marks the section; prefix
+    # the heading while that marking is still visible.
+    text = re.sub(r'(?is)(<section[^>]*class="[^"]*checks-block[^"]*"[^>]*>\s*)<h2([^>]*)>',
+                  r"\1<h2\2>Checks: ", text)
     text = re.sub(r'(?is)<[^>]+aria-label="([^"]+)"[^>]*>', r" \1 ", text)
     for level in (1, 2, 3):
         text = re.sub(rf"(?is)<h{level}[^>]*>(.*?)</h{level}>",
@@ -316,6 +352,28 @@ def strip_markup(text: str) -> str:
     return re.sub(r"\n{2,}", "\n", text)
 
 
+# Headings whose bodies are specification rather than writing. `prose_only`
+# drops them, so a scorecard verdict, a recommendation row and a title tag
+# copied off the client's own site are never held to a prose rule.
+SPEC_PREFIXES = ("scorecard:", "recommendation:", "evidence:")
+
+
+def _evidence_text(ev) -> str:
+    """A check's evidence as flat text, for the spelling pass only."""
+    if isinstance(ev, str):
+        return ev
+    if isinstance(ev, dict):
+        bits = [str(c) for c in (ev.get("columns") or [])]
+        for row in ev.get("rows") or []:
+            bits += [str(c) for c in (row if isinstance(row, (list, tuple)) else row.values())]
+        return " ".join(bits)
+    if isinstance(ev, list):
+        return " ".join(
+            f"{r.get('label', '')} {r.get('value', '')}" if isinstance(r, dict) else str(r)
+            for r in ev)
+    return str(ev)
+
+
 def sections_from_audit(data):
     """
     The same (heading, level, body) shape, read out of an audit JSON file.
@@ -324,10 +382,45 @@ def sections_from_audit(data):
     missing severity is a missing field, not a word the regex failed to find.
     """
     out = []
+    about = data.get("about") or {}
+    body = about.get("body") or about.get("lede") or []
+    if isinstance(body, str):
+        body = [body]
+    if body:
+        out.append((str(about.get("heading") or "What this report is"), 2,
+                    " ".join(str(b) for b in body)))
     summary = data.get("summary") or []
     if isinstance(summary, str):
         summary = [summary]
     out.append(("Executive summary", 2, " ".join(str(s) for s in summary)))
+
+    recs = data.get("recommendations") or {}
+    rec_rows = recs.get("rows") if isinstance(recs, dict) else recs
+    for r in rec_rows or []:
+        if isinstance(r, dict):
+            out.append(("Recommendation: " + str(r.get("action", "")), 2,
+                        f"{r.get('action', '')} {r.get('area', '')} {r.get('priority', '')}"))
+
+    # A check's `says` and `why` are writing and belong to the voice checks;
+    # its evidence is a string copied off the client's own page and does not.
+    # Putting a verbatim title tag through the prose rules would fail a report
+    # for how somebody else wrote their website.
+    for group in data.get("checks") or []:
+        if not isinstance(group, dict):
+            continue
+        gname = str(group.get("group", ""))
+        if group.get("lede") or group.get("verdict"):
+            out.append((f"Checks: {gname}", 2,
+                        f"{group.get('lede', '')} {group.get('verdict', '')}"))
+        for item in group.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            out.append((str(item.get("name", "")), 3,
+                        f"{item.get('says', '')} {item.get('why', '')}"))
+            ev = item.get("evidence")
+            if ev:
+                out.append((f"Evidence: {item.get('name', '')}", 3, _evidence_text(ev)))
+
     for row in data.get("scorecard") or []:
         out.append((f"Scorecard: {row.get('category', '')}", 2,
                     f"{row.get('status', '')} {row.get('verdict', '')}"))
@@ -469,10 +562,14 @@ def prose_only(sections):
     and holding it to a prose rule would fail every report for having a
     scorecard in it. Findings, the executive summary and the closing are the
     writing, and they are what the voice checks read.
+
+    The same exclusion covers a recommendation row, which is three cells and
+    a badge, and a check's evidence, which is a title tag copied verbatim off
+    somebody's page. A check's `says` and `why` ARE writing and stay in.
     """
     return "\n\n".join(
         body for heading, _lvl, body in sections
-        if not heading.lower().startswith("scorecard:") and body.strip()
+        if not heading.lower().startswith(SPEC_PREFIXES) and body.strip()
     )
 
 
@@ -578,6 +675,149 @@ def check_local_grid(data):
                              "the finding is which direction the visibility falls off in, "
                              "not the average — write that sentence yourself"))
     return blocking, advisory
+
+
+# ── The check block: the report's repeated atom ───────────────────────────
+#
+# Every check in the report is the same shape — the thing checked, a mark,
+# one sentence of what it is, the evidence verbatim, one sentence on why the
+# thing matters. The shape is the readability: a reader learns it once and
+# then skims forty of them. These gates keep it that shape.
+
+# A heading that is a finding rather than a thing. "Title Tag" is a heading;
+# "Your title tags are 12 characters too long" is a sentence that has to be
+# read before it can be skipped, which is the opposite of what a heading is
+# for. Digits and finite verbs are what separate the two.
+CHECK_NAME_VERB = re.compile(
+    r"\b(?:is|are|was|were|has|have|had|isn't|aren't|doesn't|don't|will|would|"
+    r"should|could|needs?|lacks?|missing|appears?|shows?|returns?|fails?|"
+    r"scores?|ranks?|loses?|costs?)\b", re.IGNORECASE)
+CHECK_NAME_MAX_WORDS = 8
+CHECK_STATES = {"pass", "fail", "warn", "info"}
+
+# A count standing in a heading — "12 pages have no title" — not a digit that
+# belongs to the name of the thing. "H1 Heading", "HTTP2 Usage", "X Cards" and
+# "Core Web Vitals" are all correct check names, and the first version of this
+# rule flagged every one of them on a digit alone. A number glued to letters is
+# part of a name; a number standing on its own is a finding.
+CHECK_NAME_COUNT = re.compile(r"(?<![A-Za-z0-9])\d+(?![A-Za-z0-9])")
+
+
+def find_check_problems(data):
+    """
+    Returns (blocking, advisory) for the `checks` blocks.
+
+    Nothing here blocks. Every one of these is a report that still renders
+    and still reads worse — and a gate that refuses to produce a document
+    gets switched off, which is the failure this repository keeps having.
+    """
+    advisory = []
+    groups = data.get("checks") or []
+    if not isinstance(groups, list):
+        return [], [("checks is not a list of groups",
+                     'each entry is {"group": …, "lede": …, "items": [ … ]}')]
+
+    for g in groups:
+        if not isinstance(g, dict):
+            continue
+        label = str(g.get("group") or "(unnamed group)")
+        items = g.get("items") or []
+        if not items:
+            advisory.append((f'"{label}" has no checks in it',
+                             "drop the group, or fill it — an empty heading reads as "
+                             "\"we checked and it is fine\", which is a claim nothing made"))
+            continue
+        if not str(g.get("lede") or "").strip():
+            advisory.append((f'"{label}" has no lede',
+                             "one sentence saying what the reader is looking at, before "
+                             "the first check — this is the thing the client said was "
+                             "missing from every section"))
+
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "").strip()
+            if not name:
+                advisory.append((f'a check in "{label}" has no name',
+                                 "name the thing checked — \"Title Tag\", \"Local "
+                                 "Business Schema\", \"Website Load Speed\""))
+                continue
+            words = name.split()
+            if len(words) > CHECK_NAME_MAX_WORDS or CHECK_NAME_COUNT.search(name) \
+                    or CHECK_NAME_VERB.search(name):
+                advisory.append((f'"{name}" is a finding, not a thing',
+                                 "the heading names what was checked; the finding goes "
+                                 "in `says`, where there is room to state it properly"))
+            state = str(item.get("state") or "").strip().lower()
+            if state not in CHECK_STATES:
+                advisory.append((f'"{name}" has no state ({"/".join(sorted(CHECK_STATES))})',
+                                 "the mark beside the heading is how a reader skims the "
+                                 "report; without it they have to read every check"))
+            if not str(item.get("says") or "").strip():
+                advisory.append((f'"{name}" says nothing',
+                                 "one plain sentence of what the check found, in the "
+                                 "second person: \"You have a title tag, but it's 42 "
+                                 "characters where 50 to 60 reads best.\""))
+            if not str(item.get("why") or "").strip():
+                advisory.append((f'"{name}" does not say why it matters',
+                                 "one generic sentence on why the thing matters at all — "
+                                 "the reader does not already know what a canonical is"))
+            ev = item.get("evidence")
+            if isinstance(ev, dict) and ev.get("rows") and not ev.get("columns"):
+                advisory.append((f'"{name}" has an evidence table with no column headers',
+                                 "name every column — an unlabelled table is the specific "
+                                 "thing the client called out across the whole report"))
+    return [], advisory
+
+
+def find_opening_problems(data):
+    """
+    The two blocks that tell a reader what they are holding.
+
+    `about` is the opener: what we looked at, how, and what the rest of the
+    pages contain. `recommendations` is the flat list of everything we would
+    do, before any of the evidence.
+
+    Both are advisory, and both are in the PASS gate. The report renders
+    without them; it just arrives as a 62/100 about a subject the reader has
+    not been introduced to, which is what "the whole intro is failed" meant.
+    """
+    out = []
+    about = data.get("about")
+    body = (about or {}).get("body") or (about or {}).get("lede") or []
+    if isinstance(body, str):
+        body = [body]
+    if not body:
+        out.append(("the report has no opening section",
+                    'fill `about` — what we looked at, how, and what the pages '
+                    'after it contain. The reader has not commissioned an audit '
+                    'before and does not know what one is.'))
+
+    recs = data.get("recommendations") or {}
+    rows = recs.get("rows") if isinstance(recs, dict) else recs
+    if not rows and (data.get("sections") or data.get("checks")):
+        out.append(("the report has findings but no recommendations list",
+                    'fill `recommendations.rows` with {"action", "area", '
+                    '"priority"} — the whole list, up front, so a reader who '
+                    'stops after one page still knows what they would be buying'))
+    elif rows:
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            action = str(r.get("action") or "").strip()
+            if not action:
+                out.append(("a recommendation row has no action", "name it in a few words"))
+            elif len(action.split()) > 14:
+                out.append((f'"{action[:60]}…" is a method, not an action',
+                            "a row long enough to execute from has crossed the "
+                            "name-it-don't-fix-it line; say what, not how"))
+            if not str(r.get("area") or "").strip():
+                out.append((f'"{action[:40]}" has no area',
+                            "every row says which part of the report it came from"))
+            if not str(r.get("priority") or "").strip():
+                out.append((f'"{action[:40]}" has no priority',
+                            "Critical / High / Medium / Low"))
+    return out
 
 
 def find_bare_acronym_domains(text: str):
@@ -755,6 +995,29 @@ def main():
             print("  rather than roughly right. Keep the word \"estimated\".")
             print()
 
+    # ── The shape of the report ──────────────────────────────────────────
+    # The opener, the recommendations list and the check blocks. None of
+    # these blocks the report; all of them are in the PASS gate, because
+    # together they are what the client meant by "the reader doesn't know
+    # what they are reading" and "the columns have no clear titles".
+    opening = find_opening_problems(data) if suffix == ".json" else []
+    if opening:
+        print("REVIEW — the reader is not told what they are holding")
+        print("  (see references/report-template.md, 'The two blocks before any evidence'):")
+        for problem, remedy in opening:
+            print(f"  {problem}")
+            print(f"    → {remedy}")
+        print()
+
+    _chk_bad, chk_soft = find_check_problems(data) if suffix == ".json" else ([], [])
+    if chk_soft:
+        print("REVIEW — check blocks that are not the shape the rest of the report is")
+        print("  (see references/report-template.md, 'The check'):")
+        for problem, remedy in chk_soft:
+            print(f"  {problem}")
+            print(f"    → {remedy}")
+        print()
+
     # ── The rank grid ────────────────────────────────────────────────────
     grid_bad, grid_soft = check_local_grid(data) if suffix == ".json" else ([], [])
     for rows, label in ((grid_bad, "the local section is missing its rank grid"),
@@ -793,6 +1056,8 @@ def main():
         and score_present
         and not voice_bad
         and not grid_bad
+        and not opening
+        and not chk_soft
     ):
         print("PASS — no unresolved placeholders, every weakness section has a severity")
         print("  rating, a closing/CTA section is present, an SEO Health Score is reported,")
@@ -800,6 +1065,9 @@ def main():
         print("  every competitor is named rather than left as a")
         print("  domain, the tone states the opportunity rather than the client's shortfall,")
         print("  and no section reads like a full fix instead of a teaser.")
+        print("  It opens by saying what the report is, lists every recommendation")
+        print("  before the evidence, and every check names the thing it checked,")
+        print("  carries a mark, says what it found and why that thing matters.")
         print("  It also reads in the house voice, and where the client has a")
         print("  catchment the rank grid is there. Read any REVIEW lines above:")
         print("  a grid with no map under it still renders, and still reads worse.")
