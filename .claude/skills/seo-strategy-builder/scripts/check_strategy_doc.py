@@ -732,6 +732,99 @@ MONTH_PLAN_BANNED_COLS = [
 MONTH_ONE_VISIBLE = re.compile(
     r"\bGMB\b[^|]{0,200}?\bpost", re.IGNORECASE)
 
+# ── Our internal process is not a section, a sentence, or an aside ────────
+#
+# Asked for twice, in these words: "Don't add who and when the draft/copy
+# will be reviewed." The month-table rule above already keeps approvals out
+# of a dated row, and that was read as the whole rule — so this went out in
+# the Voice and Tone prose instead:
+#
+#   "Everything goes to Musab for approval before it's published, and we'll
+#    work to the two-day turnaround 6ix Developers set."
+#
+# The client is buying an outcome. Who signs a draft off, how long we take
+# to turn one around, and what our internal queue looks like are ours to
+# manage. Naming them invites a conversation about our process in a document
+# about their search visibility, and it dates work we control.
+PROCESS_TALK = [
+    (r"\b(?:goes|go|sent|submitted|passed)\s+to\s+\w+\s+for\s+(?:approval|review|sign-?off)",
+     "who approves a draft is our process, not theirs"),
+    (r"\b(?:approv(?:es|al|ed)|sign-?off)\s+(?:before|prior to)\s+(?:it\s+)?(?:is\s+|gets\s+)?publish",
+     "the approval step belongs in our own workflow"),
+    (r"\b\w+\s+(?:will\s+)?(?:approve|approves|signs? off on)\s+(?:every|each|all)\b",
+     "naming the approver puts our queue in their document"),
+    (r"\b(?:two|three|2|3)[- ]day\s+turn-?around\b|\bturn-?around\s+(?:of|is|time)\b",
+     "our turnaround time is not a deliverable"),
+    (r"\breviews?\s+(?:come\s+back|are\s+returned)\s+(?:with)?in\b",
+     "how fast we review is our business"),
+    (r"\bfeedback\s+within\s+(?:two|three|\d+)\s+(?:to\s+\w+\s+)?days?\b",
+     "scheduling the client's own replies"),
+]
+PROCESS_TALK_LIMIT = 0
+
+# ── Saying the same thing twice ───────────────────────────────────────────
+#
+# The complaint, on a real strategy: "the information is so repetitive",
+# quoting six consecutive paragraphs that state the term of the engagement,
+# then the inventory, then the term again.
+#
+# Part of that was our own fault — engagement-plans.md and
+# document-assembly.md each prescribed a sentence carrying the same claim,
+# and both were obeyed. That is fixed in the references. This catches the
+# rest, because the general rule is the one repetition keeps breaking: when
+# two sections could each carry a fact, exactly one of them does.
+#
+# Compared on significant words only, so "This plan covers twelve months"
+# and "In the first 12 months" are seen as the near-duplicates they are.
+REPEAT_STOPWORDS = frozenset("""
+a an the and or but so to of in on at for from with by as is are was were be
+been being it its this that these those we our us you your they their there
+here will would can could may might shall should must do does did not no
+what which who whom whose when where why how all any each every both than
+then also just only more most other some such own same too very
+""".split())
+REPEAT_MIN_WORDS = 8
+REPEAT_SIMILARITY = 0.62
+REPEAT_LIMIT = 1
+
+# Word overlap only catches a sentence restated in similar words. The
+# repetition that actually ships shares a CLAIM and almost no vocabulary:
+#
+#   "This plan covers twelve months. The content and every other deliverable
+#    below is spread across that year ..."
+#   "In the first 12 months, we'll publish and continuously optimize 48 pages
+#    and 36 articles ..."
+#
+# Four shared tokens out of forty. No similarity measure was ever going to
+# see those as the same paragraph, and a check that claims to catch
+# repetition in general and silently misses the real case is worse than no
+# check — it is a gate that reports clean on the document the client
+# complained about.
+#
+# So these are counted by claim instead, and the list is short on purpose:
+# the two facts that two different reference files each used to ask for, and
+# which therefore got written twice. Each may be stated ONCE in the prose.
+CLAIM_PATTERNS = [
+    ("the length of the engagement", [
+        r"\bplan covers (?:twelve|six|\d+)[- ]months?\b",
+        r"\b(?:in|over|across) the (?:first )?(?:twelve|six|12|6)[- ]months?\b",
+        r"\b(?:twelve|six|12|6)[- ]month (?:plan|engagement|programme|program)\b",
+        r"\bspread across that year\b",
+        r"\bfor the whole of it\b",
+    ]),
+    ("the year's deliverable counts", [
+        r"\bwe(?:'ll| will)? publish\b[^.]{0,80}\b\d+\s+(?:pages?|articles?)\b",
+        r"\b\d+\s+pages?\s+and\s+\d+\s+articles?\b",
+        r"\bthe plan delivers\b",
+        r"\bacross the year we(?:'ll| will)? publish\b",
+    ]),
+]
+CLAIM_LIMIT = 1
+# How close two statements of one fact have to be to read as repetition.
+# Three paragraphs: adjacent or nearly so. Two mentions in different sections
+# of a long document are context, not padding.
+CLAIM_NEAR = 3
+
 # ── Pink ──────────────────────────────────────────────────────────────────
 # #FF6699 is the portal's interface colour. It is not a document colour, and
 # the client asked for it out of everything we generate.
@@ -1189,6 +1282,102 @@ def month_one_shows_something(text: str):
             if cells and cells[0].strip() == "1":
                 return bool(MONTH_ONE_VISIBLE.search("| " + " | ".join(cells) + " |"))
     return None
+
+
+def find_process_talk(text: str):
+    """Our approval queue and turnaround times, in the client's document."""
+    out = []
+    for pattern, why in PROCESS_TALK:
+        for m in re.finditer(pattern, text, re.IGNORECASE):
+            out.append((" ".join(m.group(0).split()), why))
+    return out
+
+
+def _significant(sentence: str):
+    words = re.findall(r"[a-z0-9]+", sentence.lower())
+    # Digits and their spelled forms are the same claim: "12 months" and
+    # "twelve months" are what made the repetition hard to see.
+    numbers = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
+               "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+               "eleven": "11", "twelve": "12"}
+    out = set()
+    for w in words:
+        w = numbers.get(w, w)
+        if w in REPEAT_STOPWORDS or len(w) < 3:
+            continue
+        out.add(w)
+    return out
+
+
+def find_repetition(text: str):
+    """Pairs of prose sentences that make the same claim twice.
+
+    Table rows are excluded: a month table legitimately repeats "8 articles"
+    twelve times, and so does a page plan. This is about the prose, where
+    saying it again is the fault the client called "so repetitive".
+    """
+    sents = []
+    for para in paragraphs(text):
+        for s in re.split(r"(?<=[.!?])\s+", para):
+            s = s.strip()
+            if len(s.split()) >= REPEAT_MIN_WORDS:
+                sents.append(s)
+    out = []
+    sigs = [(_significant(s), s) for s in sents]
+    for i in range(len(sigs)):
+        a, sa = sigs[i]
+        if not a:
+            continue
+        for j in range(i + 1, len(sigs)):
+            b, sb = sigs[j]
+            if not b:
+                continue
+            inter = len(a & b)
+            union = len(a | b)
+            if union and inter / union >= REPEAT_SIMILARITY:
+                out.append((sa, sb))
+                break          # one report per sentence is enough
+    return out
+
+
+def find_repeated_claims(text: str):
+    """Facts asserted again a paragraph or two after they were asserted.
+
+    Counted by claim rather than by wording, because the repetition that
+    ships shares a claim and almost no vocabulary.
+
+    Two things make this accurate rather than noisy, and both were learned by
+    getting it wrong against the benchmark:
+
+    1. **A paragraph is the unit.** "This plan covers twelve months. The
+       content below is spread across that year, and we keep optimizing for
+       the whole of it" is three pattern hits and ONE statement of the claim.
+
+    2. **Proximity decides.** The benchmark says "twelve-month plan" in one
+       section and "Over the 12-month period" in another, pages apart. That
+       is context for two different points, not repetition, and flagging it
+       made the gate fail the document it is calibrated on. What the client
+       actually objected to was consecutive paragraphs restating the same
+       fact. So two statements only count as repetition when they are within
+       CLAIM_NEAR paragraphs of each other.
+    """
+    paras = paragraphs(text)
+    out = []
+    for label, patterns in CLAIM_PATTERNS:
+        stated = []          # paragraph indexes that assert this claim
+        quotes = {}
+        for i, para in enumerate(paras):
+            for pattern in patterns:
+                m = re.search(pattern, para, re.IGNORECASE)
+                if m:
+                    stated.append(i)
+                    quotes[i] = " ".join(m.group(0).split())
+                    break    # one statement per paragraph
+        near = [(a, b) for a, b in zip(stated, stated[1:]) if b - a <= CLAIM_NEAR]
+        if near:
+            idx = sorted({i for pair in near for i in pair})
+            out.append((label, [quotes[i] for i in idx]))
+    return out
 
 
 def find_provenance_clutter(text: str):
@@ -1830,6 +2019,48 @@ def main():
             failures += 1
         elif m1:
             print("\n[OK] Month one has something the client can see")
+
+        # Our own process, in their document.
+        proc = find_process_talk(body)
+        if len(proc) > PROCESS_TALK_LIMIT:
+            print(f"\n[FAIL] {len(proc)} mention(s) of our internal process:")
+            for hit, why in proc[:6]:
+                print(f"       \"{hit}\" — {why}")
+            print("       Who approves a draft, how long we take to turn one round and")
+            print("       what our queue looks like are ours to manage. The client is")
+            print("       buying an outcome. Asked for twice: do not add who and when")
+            print("       the draft or copy will be reviewed.")
+            failures += 1
+        else:
+            print("\n[OK] Our approval queue and turnaround times stay out of it")
+
+        # The same fact, stated twice.
+        claims = find_repeated_claims(body_md)
+        if claims:
+            print(f"\n[FAIL] {len(claims)} fact(s) stated more than once in the prose:")
+            for label, hits in claims:
+                print(f"       {label}, {len(hits)} times:")
+                for h in hits[:4]:
+                    print(f"         \u2022 \"{h}\"")
+            print("       When two sections could each carry a fact, exactly one of them")
+            print("       does. This is the rule repetition keeps breaking, and for a")
+            print("       while two reference files each asked for the same sentence.")
+            failures += 1
+        else:
+            print("\n[OK] Each fact is stated once")
+
+        # Near-verbatim restatement, which word overlap does catch.
+        rep = find_repetition(body_md)
+        if len(rep) > REPEAT_LIMIT:
+            print(f"\n[FAIL] {len(rep)} pair(s) of sentences making the same point twice:")
+            for a, b in rep[:4]:
+                print(f"       • {snip(a, 78)}")
+                print(f"         {snip(b, 78)}")
+            print("       When two sections could each carry a fact, exactly one of them")
+            print("       does. A client reads the second telling as padding, correctly.")
+            failures += 1
+        elif rep:
+            print("\n[REVIEW] 1 pair of sentences close enough to re-read as repetition")
 
         pink = sorted(set(m.group(0) for m in PINK.finditer(text)))
         if pink:

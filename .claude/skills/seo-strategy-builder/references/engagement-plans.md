@@ -32,15 +32,33 @@ refund.
 
 ## What the client is buying, in one sentence
 
-> This plan covers twelve months. The content and every other deliverable
-> below is spread across that year, and we keep optimizing what is already
-> live for the whole of it — the work does not stop once the pages are
-> published.
+**One sentence, in one place: the opener of the Monthly Plan.**
+`document-assembly.md` has the wording and the inventory it carries.
 
-That sentence, or its six-month equivalent, goes in the summary on page one.
-The second half matters as much as the first: clients assume an SEO
-engagement is a delivery project that ends when the last page ships, and the
-part that compounds is the twelve months of revising what is already there.
+This file used to prescribe its own version of that sentence, and
+`document-assembly.md` prescribed another, so a strategy went out with both,
+one after the other:
+
+> This plan covers twelve months. The content and every other deliverable
+> below is spread across that year, and we keep optimizing what's already
+> live for the whole of it — the work doesn't stop once the pages are
+> published.
+>
+> In the first 12 months, we'll publish and continuously optimize 48 pages
+> and 36 articles — four pages and three articles a month — alongside
+> monthly reports and quarterly strategy reviews.
+
+Two paragraphs, same claim, and the client read it as padding — correctly.
+Neither reference was wrong on its own; the fault was that two files each
+asked for the same sentence and nothing noticed they would both be obeyed.
+
+**When two sections could each carry a fact, exactly one of them does.**
+That is the general rule, and it is the one repetition keeps breaking.
+
+The six-month variant changes only the number and the counts. The second
+half of the sentence — that we keep optimizing what is already live — is the
+part that has to survive editing, because clients read an SEO engagement as
+a delivery project that ends when the last page ships.
 
 ---
 
