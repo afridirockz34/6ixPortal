@@ -277,8 +277,10 @@ $svc_svg_icons = array(
            questions to a form the client had already finished. And a
            questionnaire that is done clears itself three days later rather
            than sitting at the top of their dashboard for ever. */
-        $q_scope = function_exists('six_questionnaire_client_slugs')
-            ? six_questionnaire_client_slugs($user_id) : $active_svc_slugs;
+        // The answerable set, not the frozen one — the same set the submit
+        // handler validates against. See six_questionnaire_answerable_slugs().
+        $q_scope = function_exists('six_questionnaire_answerable_slugs')
+            ? six_questionnaire_answerable_slugs($user_id) : $active_svc_slugs;
         $q_vis   = function_exists('six_questionnaire_visible')
             ? six_questionnaire_visible($user_id) : array('show'=>true);
         $q_prog = $q_issued && $q_vis['show'] && function_exists('six_seo_questionnaire_progress')

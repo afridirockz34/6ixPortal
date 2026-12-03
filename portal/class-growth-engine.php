@@ -52,6 +52,16 @@ class Six_Growth_Engine {
     const HOT_THRESHOLD  = 70;
     const WARM_THRESHOLD = 40;
 
+    /**
+     * How many times one lead may be chased for abandoning onboarding.
+     *
+     * There was no cap, and six_stale_lead_cron re-fires on_abandon() daily
+     * for everyone who has not finished, so a lead who never came back was
+     * messaged every day indefinitely. Three cycles, then the lead sits in
+     * Odoo for a human. See the note in on_abandon().
+     */
+    const MAX_ABANDON_CYCLES = 3;
+
     // ═════════════════════════════════════════════════════════════════════
     // ─── LAYER 1: DATA COLLECTION ────────────────────────────────────────
     // ═════════════════════════════════════════════════════════════════════
@@ -346,16 +356,38 @@ class Six_Growth_Engine {
         // They are set to 0 only when a new session starts (account creation / re-entry).
         // Resetting here would allow infinite re-sends from repeated cron fires.
         //
-        // six_abandon_fired_initial / six_abandon_escalated ARE reset here,
-        // deliberately unlike the legacy flags above: this line only runs
-        // once the 24h-cooldown gate above has already passed, so it's
-        // genuinely a new abandonment cycle, not a repeated cron fire within
-        // the same one. Without this reset, a lead who abandons a SECOND
-        // time (days later, after re-engaging and coming back) would keep
-        // last cycle's "already sent" flags and silently never get this
-        // cycle's +30min message or +24h escalation.
-        update_user_meta( $user_id, 'six_abandon_fired_initial',   0 );
-        update_user_meta( $user_id, 'six_abandon_escalated',       0 );
+        // six_abandon_fired_initial / six_abandon_escalated used to be reset
+        // here unconditionally, on the reasoning that the 24h cooldown above
+        // means this is "genuinely a new abandonment cycle". It is not. The
+        // cooldown only proves 24 hours have passed — and six_stale_lead_cron
+        // runs every fifteen minutes and calls this function for every lead
+        // who has not finished onboarding. So a lead who signed up once and
+        // never came back had the flags cleared every single day, which
+        // re-armed the +30-minute message and the +24-hour escalation every
+        // single day, for ever. That is the "lots of emails and texts,
+        // sometimes a lot of them at multiple times" a real person reported.
+        //
+        // A new cycle needs the client to have actually DONE something since
+        // the last one. six_last_event is written on real activity; the two
+        // metas this function writes are not usable as the signal, because
+        // this function writes them.
+        $last_event  = strtotime( (string) get_user_meta( $user_id, 'six_last_event', true ) );
+        $came_back   = $last_event && $last && $last_event > $last;
+        $cycles      = (int) get_user_meta( $user_id, 'six_abandon_cycles', true );
+
+        // And a cap even when they do come back. Three cycles is a lead who
+        // has been messaged three times and has not finished; a fourth is us
+        // being a nuisance. The lead stays in Odoo for a human to pick up.
+        if ( ! $last || ( $came_back && $cycles < self::MAX_ABANDON_CYCLES ) ) {
+            update_user_meta( $user_id, 'six_abandon_fired_initial', 0 );
+            update_user_meta( $user_id, 'six_abandon_escalated',     0 );
+            update_user_meta( $user_id, 'six_abandon_cycles',        $cycles + 1 );
+        } else {
+            error_log( sprintf(
+                '6ix on_abandon: uid=%d not re-arming messages (came_back=%s cycles=%d) — '
+                . 'same abandonment as last time, or the cap is reached',
+                $user_id, $came_back ? 'yes' : 'no', $cycles ) );
+        }
 
         self::track_event( $user_id, 'step_abandon', array( 'step' => $step, 'score' => $score ) );
 

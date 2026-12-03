@@ -153,6 +153,31 @@ funnel stage, so the set reads as coverage of a topic area.
 the title the page will actually carry. If it is not good enough to publish, it
 is not good enough to put in the plan.
 
+**The title is a search result, not a description of the article.** Its job is
+to be the thing somebody types, plus just enough to earn the click. A real
+title we produced:
+
+> ✗ What is a peace bond? How they work in Ontario, in plain English
+> ✓ What is a Peace Bond in Ontario?
+
+Three faults in the first one, and the third is the instructive one:
+
+1. **It is three titles stapled together.** A question, then a second
+   question, then a promise. Google truncates around 60 characters and the
+   reader sees the first fragment.
+2. **It buries the keyword.** "peace bond ontario" is the search. In the good
+   version it is the whole title.
+3. **"in plain English" is us talking about our own writing.** The reader did
+   not ask how we write; they asked what a peace bond is. Any phrase
+   describing the *style* of the article — *in plain English*, *explained
+   simply*, *a straightforward guide*, *what you need to know* — is padding
+   that pushes the keyword right and earns nothing. Write plainly instead of
+   announcing that you will.
+
+These posts exist to bring traffic the client can see early, so the intent is
+informational and the title should look like the question. Match the search,
+then stop.
+
 **Funnel Stage** — `Top` (they have just discovered the problem), `Middle`
 (they are working out their options), `Bottom` (they are choosing who to hire).
 

@@ -770,6 +770,29 @@ function six_complete_onboarding() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// ONE WELCOME EMAIL, NOT TWO
+//
+// A customer finishing onboarding reported getting two emails: the branded
+// welcome this file sends, and a second one in plain text with no template.
+// The plain one is WordPress's own new-user notification, which fires on the
+// user_register hook for every account we create.
+//
+// Ours says everything theirs does and says it in the template, so theirs is
+// pure duplication — and it arrives looking like a different company wrote
+// it. Suppressed for portal customers only: an administrator or an advisor
+// created through wp-admin still gets core's email, because that is the one
+// carrying their password reset link.
+// ─────────────────────────────────────────────────────────────────────────────
+add_filter( 'wp_new_user_notification_email', function ( $email, $user, $blogname ) {
+    if ( $user && class_exists( 'Six_Roles' ) && Six_Roles::is_customer( $user->ID ) ) {
+        // An empty recipient is how this filter is cancelled; there is no
+        // "do not send" flag. wp_mail() with no `to` sends nothing.
+        $email['to'] = '';
+    }
+    return $email;
+}, 10, 3 );
+
+// ─────────────────────────────────────────────────────────────────────────────
 // 6. ABANDONED CHECKOUT TRACKING
 // ─────────────────────────────────────────────────────────────────────────────
 add_action( 'wp_ajax_nopriv_six_track_abandoned_checkout', 'six_track_abandoned_checkout' );
@@ -1682,6 +1705,9 @@ function six_create_personal_account() {
     update_user_meta( $user_id, 'six_abandon_fired_email', 0 );
     update_user_meta( $user_id, 'six_abandon_fired_initial', 0 );
     update_user_meta( $user_id, 'six_abandon_escalated',     0 );
+    // A brand new account is cycle zero. Without this a recreated account
+    // inherits nothing, but the meta is cheap and explicit beats implied.
+    update_user_meta( $user_id, 'six_abandon_cycles',        0 );
     // Store session_id as fallback identifier for abandon tracking
     if ( ! session_id() ) @session_start();
     $sess = session_id() ?: wp_generate_uuid4();
