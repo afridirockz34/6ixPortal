@@ -113,7 +113,16 @@ check( 'and a fee nobody set reads as unset rather than as $0',
 // a row that was absent from the payload read as "nothing to say about it",
 // so it stayed exactly where it was. The advisor watched it disappear, saved,
 // and found it still on the customer's dashboard.
-$setup = substr( $ajax, strpos( $ajax, "wp_ajax_six_save_service_setup" ), 14000 );
+/* The handler, bounded by where the next one starts rather than by a byte
+   count. It was `substr( …, 14000 )`, and adding 900 characters inside the
+   handler pushed the last two assertions out of the window — they failed
+   for no reason anyone could see from the message. A fixed window is worse
+   than brittle: had the addition been earlier, those assertions would have
+   gone on passing while reading a different handler entirely. */
+$setup_from = strpos( $ajax, 'wp_ajax_six_save_service_setup' );
+$setup_to   = strpos( $ajax, 'add_action( \'wp_ajax_', $setup_from + 10 );
+$setup      = substr( $ajax, $setup_from,
+	$setup_to === false ? null : $setup_to - $setup_from );
 check( 'the setup save removes rows that were taken off the list',
 	strpos( $setup, 'label NOT IN' ) !== false,
 	'the handler only upserts, so the cross button changes nothing' );

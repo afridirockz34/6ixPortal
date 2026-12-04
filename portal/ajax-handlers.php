@@ -579,9 +579,32 @@ add_action( 'wp_ajax_six_add_metric', function() {
         'updated_at'     => current_time( 'mysql' ),
     );
 
+    /* What the figure was before this save, so reaching the target can be
+       told apart from already being past it. Read before the write, or the
+       comparison is the new value against itself. */
+    $prev_row = $metric_id
+        ? $wpdb->get_row( $wpdb->prepare(
+            "SELECT current_value, service_slug, label FROM {$wpdb->prefix}six_metrics WHERE id=%d AND client_id=%d",
+            $metric_id, $client_id ), ARRAY_A )
+        : $wpdb->get_row( $wpdb->prepare(
+            "SELECT current_value, service_slug, label FROM {$wpdb->prefix}six_metrics WHERE client_id=%d AND service_slug=%s AND label=%s",
+            $client_id, $service, $label ), ARRAY_A );
+    $was = $prev_row['current_value'] ?? null;
+
+    $announce = function () use ( $client_id, $service, $label, $was, $data, $prev_row ) {
+        if ( ! class_exists( 'Six_Dash_Metrics' ) ) return;
+        Six_Dash_Metrics::announce_target_if_reached(
+            $client_id,
+            $prev_row['service_slug'] ?? $service,
+            $prev_row['label'] ?? $label,
+            $was, $data['current_value'], $data['target_value']
+        );
+    };
+
     // Edit existing metric
     if ( $metric_id ) {
         $wpdb->update( $wpdb->prefix . 'six_metrics', $data, array( 'id' => $metric_id, 'client_id' => $client_id ) );
+        $announce();
         wp_send_json_success( array( 'id' => $metric_id, 'updated' => true ) );
     }
 
@@ -592,10 +615,12 @@ add_action( 'wp_ajax_six_add_metric', function() {
     ) );
     if ( $existing ) {
         $wpdb->update( $wpdb->prefix . 'six_metrics', $data, array( 'id' => $existing ) );
+        $announce();
         wp_send_json_success( array( 'id' => $existing, 'updated' => true ) );
     }
     $data['client_id'] = $client_id; $data['service_slug'] = $service; $data['label'] = $label;
     $wpdb->insert( $wpdb->prefix . 'six_metrics', $data );
+    $announce();
     wp_send_json_success( array( 'id' => $wpdb->insert_id, 'updated' => false ) );
 } );
 
@@ -827,14 +852,22 @@ add_action( 'wp_ajax_six_save_service_setup', function() {
             'unit'           => sanitize_text_field( $mm['unit']     ?? '' ),
             'updated_at'     => current_time( 'mysql' ),
         );
-        $ex = $wpdb->get_var( $wpdb->prepare(
-            "SELECT id FROM {$wpdb->prefix}six_metrics WHERE client_id=%d AND service_slug=%s AND label=%s",
-            $client_id, $slug, $label ) );
+        $ex_row = $wpdb->get_row( $wpdb->prepare(
+            "SELECT id, current_value FROM {$wpdb->prefix}six_metrics WHERE client_id=%d AND service_slug=%s AND label=%s",
+            $client_id, $slug, $label ), ARRAY_A );
+        $ex  = $ex_row['id'] ?? 0;
+        $was = $ex_row['current_value'] ?? null;
         if ( $ex ) {
             $wpdb->update( "{$wpdb->prefix}six_metrics", $row, array( 'id' => $ex ) );
         } else {
             $row['client_id'] = $client_id; $row['service_slug'] = $slug; $row['label'] = $label;
             $wpdb->insert( "{$wpdb->prefix}six_metrics", $row );
+        }
+        // The other half of the same rule as six_add_metric: a target the
+        // advisor set, reached for the first time, tells the client.
+        if ( class_exists( 'Six_Dash_Metrics' ) ) {
+            Six_Dash_Metrics::announce_target_if_reached(
+                $client_id, $slug, $label, $was, $row['current_value'], $row['target_value'] );
         }
         $kept[] = $label;
         $saved++;
@@ -1183,27 +1216,56 @@ add_action( 'wp_ajax_six_suggest_metrics', function() {
                 if ( ! empty( $full['error'] ) ) {
                     $sources[] = 'BrightLocal reviews unavailable: ' . $full['error'];
                 } else {
+                    /* reviews_count IS NOT THE PROFILE'S LIFETIME TOTAL.
+                     *
+                     * It is what BrightLocal has collected since that report
+                     * was created, and nothing in the payload says so. A
+                     * firm with roughly 300 reviews on Google showed 15 here
+                     * — the 15 published since monitoring began — and the
+                     * advisor reasonably read that as the panel reading the
+                     * wrong account. It was not: the profile, address, phone
+                     * and CID all matched. The number was right and the
+                     * label was wrong, which is worse, because a figure
+                     * nobody can tell apart from a real one is the thing
+                     * this portal is not allowed to print.
+                     *
+                     * So both rows name the window, and a line underneath
+                     * says where the lifetime figure actually comes from.
+                     */
+                    $since = $full['created_at'] ?? ( $rm['created_at'] ?? '' );
                     $seen  = $full['last_update'] ?? ( $rm['last_update'] ?? '' );
-                    $when  = $seen ? ' — as at ' . gmdate( 'j M Y', strtotime( $seen ) ) : '';
+                    $from  = $since ? gmdate( 'j M Y', strtotime( $since ) ) : '';
+                    $when  = $seen ? ' — read ' . gmdate( 'j M Y', strtotime( $seen ) ) : '';
+                    $window = $from ? ' since ' . $from : ' since monitoring began';
                     $rating = $full['rating'] ?? null;
                     $count  = $full['reviews_count'] ?? null;
-                    if ( is_numeric( $rating ) ) {
+
+                    if ( is_numeric( $count ) ) {
                         $live      = true;
-                        $sources[] = 'BrightLocal Reputation Manager' . $when;
+                        $sources[] = 'BrightLocal Reputation Manager' . $when
+                                   . '. Its review figures count what it has collected' . $window
+                                   . ', NOT the lifetime total on the Google profile — a firm with 300 '
+                                   . 'reviews shows the handful published since the report was set up. '
+                                   . 'The lifetime count and the profile rating are on the Business '
+                                   . 'Profile itself; enter those by hand.';
                         $rows[] = array(
-                            'key' => 'gmb_rating', 'label' => 'Review Rating',
-                            'unit' => 'stars, across the monitored directories',
-                            'previous' => '', 'current' => (string) round( (float) $rating, 1 ),
-                            'target' => '', 'source' => 'BrightLocal Reputation Manager' . $when,
+                            'key' => 'gmb_new_reviews', 'label' => 'New Reviews',
+                            'unit' => 'reviews collected' . $window . ', not the profile total',
+                            'previous' => '', 'current' => (string) (int) $count,
+                            'target' => '',
+                            'source' => 'BrightLocal Reputation Manager — reviews found' . $window
+                                      . '. This is review velocity, not the profile\'s lifetime count.',
                         );
                     }
-                    if ( is_numeric( $count ) ) {
+                    if ( is_numeric( $rating ) && is_numeric( $count ) && (int) $count > 0 ) {
                         $live   = true;
                         $rows[] = array(
-                            'key' => 'gmb_reviews', 'label' => 'Reviews',
-                            'unit' => 'reviews across the monitored directories',
-                            'previous' => '', 'current' => (string) (int) $count,
-                            'target' => '', 'source' => 'BrightLocal Reputation Manager' . $when,
+                            'key' => 'gmb_new_review_rating', 'label' => 'Rating on New Reviews',
+                            'unit' => 'stars across the ' . (int) $count . ' reviews collected' . $window,
+                            'previous' => '', 'current' => (string) round( (float) $rating, 1 ),
+                            'target' => '',
+                            'source' => 'BrightLocal Reputation Manager — the average of those '
+                                      . (int) $count . ' reviews, not the profile\'s displayed rating.',
                         );
                     }
                 }

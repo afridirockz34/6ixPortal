@@ -216,6 +216,14 @@ function six_lead_pipeline_fire_due_touches_onboarding() {
 		),
 	) );
 	foreach ( $users as $user ) {
+		// Staff who walked the funnel to check it works. The sequence runs
+		// to day eleven, so an internal account enrolled before this check
+		// existed is still due touches; stopping them here clears those as
+		// well as skipping the send.
+		if ( class_exists( 'Six_Growth_Engine' ) && Six_Growth_Engine::is_internal( $user->ID ) ) {
+			Six_Growth_Engine::stop_abandon_messages( $user->ID );
+			continue;
+		}
 		$stage        = intval( get_user_meta( $user->ID, 'six_recovery_stage', true ) );
 		$phone        = get_user_meta( $user->ID, 'billing_phone', true );
 		$lead_id_odoo = intval( get_user_meta( $user->ID, 'six_odoo_lead_id', true ) );

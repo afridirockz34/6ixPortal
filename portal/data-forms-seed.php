@@ -304,6 +304,25 @@ function six_system_email_seed_defaults() {
 			'customer_body'   => '',
 		),
 		array(
+			// A target the advisor set has been reached. Sent once per
+			// target, from whichever path wrote the figure — see
+			// Six_Dash_Metrics::announce_target_if_reached(), which holds
+			// the "reached just now, and not already announced" logic so
+			// this template is only ever rendering.
+			//
+			// No number is claimed that is not in the merge array, and the
+			// body says the figure and the target side by side, because the
+			// client can open the dashboard and check both.
+			'key'             => 'metric_target_reached',
+			'title'           => 'System: Target Reached',
+			'owner_subject'   => 'Target reached — {client_name}: {metric}',
+			'owner_body'      => "{client_name} has hit the {metric} target on {service_name}.\n\nTarget: {target}\nNow: {current}\n\n{all_fields}",
+			'customer_enabled'=> 1,
+			'customer_subject'=> 'You have hit your {metric} target',
+			'customer_body'   => "Hi {client_name},\n\nYour {metric} target on {service_name} has been reached.\n\nThe target was {target}. You are now at {current}.\n\nYou can see it on your dashboard, and the work carries on from here — a target reached is the point the next one gets set, not the end of the plan.\n\nThe 6ix Developers team",
+			'sms_body'        => "Hi {client_name}, your {metric} target on {service_name} has been reached — the target was {target} and you're now at {current}. Details on your dashboard.",
+		),
+		array(
 			// Was hardcoded PHP inside Six_Odoo::sync_form_submission() — the
 			// instant auto-text every new website-form/Meta lead gets the
 			// moment they land in "New Auto". SMS-only: the email side of a
