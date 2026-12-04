@@ -430,6 +430,58 @@ prose only.
 
 ---
 
+## Our process is not their content
+
+Asked for twice, in these words: *"Don't add who and when the draft/copy will
+be reviewed."* It shipped anyway, in the Voice and Tone section:
+
+> **Never:** Everything goes to Musab for approval before it's published, and
+> we'll work to the two-day turnaround 6ix Developers set.
+
+Out, all of it: who signs a draft off, how long we take to turn one round,
+what our internal queue looks like, how fast we expect feedback. The client
+is buying an outcome. Naming our process invites a conversation about our
+process in a document about their search visibility, and it dates work we
+control.
+
+The first ban only covered dated table rows, which was read as the whole
+rule. It is not. This applies to **prose, tables, captions and headings
+alike**, and `check_strategy_doc.py` fails on it.
+
+---
+
+## Say each thing once
+
+The complaint, on a real strategy: *"the information is so repetitive."* The
+quoted passage was six consecutive paragraphs, two of which said this:
+
+> This plan covers twelve months. The content and every other deliverable
+> below is spread across that year, and we keep optimizing what's already
+> live for the whole of it.
+>
+> In the first 12 months, we'll publish and continuously optimize 48 pages
+> and 36 articles, alongside monthly reports and quarterly strategy reviews.
+
+Same claim, twice, one after the other. And it was **our fault, not the
+model's**: `engagement-plans.md` prescribed the first sentence and
+`document-assembly.md` prescribed the second, and nothing noticed that both
+would be obeyed.
+
+**When two sections could each carry a fact, exactly one of them does.**
+
+That is the rule, and it is the one repetition keeps breaking. Before adding
+a sentence that states the term, the inventory, the priority order or the
+reporting cadence, check whether another section already states it. If it
+does, cut yours or cut theirs — do not write a shorter version of the same
+sentence.
+
+Two mentions pages apart are fine. *"Over the 12-month period our plan
+includes four service pages"* in one section and *"this is a twelve-month
+plan"* in another are context for two different points. It is the second
+telling **in the next paragraph** that reads as padding, because it is.
+
+---
+
 ## No provenance, no appendices
 
 The client asked for this out, in these words: *"We don't need to tell the

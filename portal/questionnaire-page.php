@@ -64,10 +64,10 @@ function six_render_questionnaire_page( $client_id ) {
 	}
 
 	global $wpdb;
-	$slugs = (array) $wpdb->get_col( $wpdb->prepare(
-		"SELECT service_slug FROM {$wpdb->prefix}six_client_services WHERE client_id=%d AND status='active'",
-		$client_id
-	) );
+	// The same set the submit handler validates against. Querying the live
+	// services here while submit used the frozen scope is what made a
+	// questionnaire unsubmittable with no visible blank question.
+	$slugs = six_questionnaire_answerable_slugs( $client_id );
 
 	$schema   = six_seo_questionnaire_for_client( $slugs, 'strategy' );
 	$answers  = six_seo_questionnaire_answers( $client_id, $slugs, 'strategy' );
@@ -203,9 +203,21 @@ function six_render_questionnaire_page( $client_id ) {
 		  function mark(k,bad){ var el=document.getElementById('q_'+k); if(el) el.style.borderColor=bad?'#D93B3B':'#d7dce4'; }
 		  function clearMarks(){ form.querySelectorAll('[data-q]').forEach(function(el){ el.style.borderColor='#d7dce4'; }); }
 		  function jumpTo(k){
-		    var el=document.getElementById('q_'+k); if(!el) return;
+		    var el=document.getElementById('q_'+k);
+		    // A silent return here is how "one question still needs an answer"
+		    // became unfindable: the question was counted as required and
+		    // never drawn, so the link did nothing and there was nothing on
+		    // the page to fix. The set the form renders and the set submit
+		    // checks are now the same one, and if they ever drift again this
+		    // says so instead of doing nothing.
+		    if(!el){
+		      say('That question is not on this form — your advisor needs to re-issue it. '
+		          +'Tell them the reference is '+k+'.', true);
+		      return false;
+		    }
 		    el.scrollIntoView({behavior:'smooth',block:'center'});
 		    if(el.focus) try{ el.focus({preventScroll:true}); }catch(e){ el.focus(); }
+		    return true;
 		  }
 		  function showProgress(p){
 		    if(!p) return;

@@ -204,6 +204,40 @@ def check_common(rows, kind, plan_months=12):
         fail(f"'{k}' appears {len(where)} times (rows {', '.join(map(str, where))}).")
 
     if kind == "topics":
+        # ── Titles that describe our writing instead of matching the search ──
+        #
+        # Shipped: "What is a peace bond? How they work in Ontario, in plain
+        # English". Three titles stapled together, the keyword buried, and a
+        # closing phrase about how the article is written. The reader did not
+        # ask how we write. "What is a Peace Bond in Ontario?" is the search.
+        #
+        # These posts exist to bring traffic the client can see early, so the
+        # title's whole job is to be the thing somebody types plus enough to
+        # earn the click.
+        STYLE_PADDING = re.compile(
+            r"\b(?:in\s+plain\s+english|explained\s+simply|in\s+simple\s+terms|"
+            r"a\s+(?:simple|straightforward|plain[- ]english)\s+guide|"
+            r"everything\s+you\s+need\s+to\s+know|what\s+you\s+need\s+to\s+know|"
+            r"the\s+ultimate\s+guide|a\s+complete\s+guide|demystified|"
+            r"made\s+simple|broken\s+down)\b", re.IGNORECASE)
+        for i, r in enumerate(rows, 1):
+            t = get(r, "Blog Title").strip()
+            if not t:
+                continue
+            m = STYLE_PADDING.search(t)
+            if m:
+                fail(f"Row {i}: \"{t}\" — drop \"{m.group(0)}\". That describes how "
+                     "we write rather than what the reader searched, and it pushes "
+                     "the keyword right. Write plainly instead of announcing it.")
+            # Two question marks, or a question mark followed by more title,
+            # is two headlines in one field.
+            if t.count("?") > 1 or re.search(r"\?\s*\S", t):
+                fail(f"Row {i}: \"{t}\" — that is two titles in one. Pick the "
+                     "question somebody actually types and stop.")
+            if len(t) > 65:
+                warn(f"Row {i}: \"{t}\" is {len(t)} characters. Google truncates "
+                     "around 60, so everything past that is written for nobody.")
+
         tk = defaultdict(list)
         for i, r in enumerate(rows, 1):
             v = get(r, "Target Keyword").lower()

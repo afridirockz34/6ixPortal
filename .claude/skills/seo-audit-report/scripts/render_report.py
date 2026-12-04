@@ -109,13 +109,21 @@ def letter_grade(score):
     weighted on and what a later audit is compared against. It sits beside it
     because a client reads "C" in no time at all and has to stop and think
     about "52".
+
+    THE BANDS ARE NOT THE SCHOOL ONES. A US academic scale puts 58 at F, and
+    58 is a `warning` on every other scale in this renderer — so the meter
+    beside it is amber while the letter says the category failed outright.
+    One of them is lying to the reader, and the status bands are the ones the
+    severity rubric is built on. The letters are pinned to those bands
+    instead: B- at the `good` floor of 75, C- at the `warning` floor of 50,
+    D- at the `serious` floor of 30, F below it.
     """
     s = num(score)
     if s is None:
         return ""
-    for floor, letter in ((97, "A+"), (93, "A"), (90, "A-"), (87, "B+"), (83, "B"),
-                          (80, "B-"), (77, "C+"), (73, "C"), (70, "C-"), (67, "D+"),
-                          (63, "D"), (60, "D-"), (0, "F")):
+    for floor, letter in ((97, "A+"), (93, "A"), (90, "A-"), (85, "B+"), (80, "B"),
+                          (75, "B-"), (67, "C+"), (58, "C"), (50, "C-"), (43, "D+"),
+                          (36, "D"), (30, "D-"), (0, "F")):
         if s >= floor:
             return letter
     return "F"
@@ -848,9 +856,13 @@ def render_scorecard(rows):
     if not rows:
         return ""
     out = ['<section class="block"><h2>Scorecard</h2>',
+           '<p class="lede">Every area we checked, scored out of 100. The sections '
+           'after this one are the evidence behind each row.</p>',
            '<table class="scorecard"><thead><tr>'
            '<th scope="col">Category</th><th scope="col">Status</th>'
-           '<th scope="col">What we found</th><th scope="col" class="num">Score</th>'
+           '<th scope="col">What we found</th>'
+           '<th scope="col" class="num">Grade</th>'
+           '<th scope="col" class="num">Score</th>'
            "</tr></thead><tbody>"]
     for r in rows:
         score = num(r.get("score"))
@@ -870,6 +882,7 @@ def render_scorecard(rows):
             f'<td><span class="sev" style="background:{STATUS[role]};'
             f'color:{"#0b0b0b" if role in ("warning", "good") else "#fff"}">{esc(sev)}</span></td>'
             f'<td class="verdict-cell">{esc(verdict)}</td>'
+            f'<td class="num">{esc(letter_grade(score) if score is not None else "—")}</td>'
             f'<td class="num">{esc(figure)}</td></tr>'
         )
     out.append("</tbody></table></section>")
@@ -1225,6 +1238,205 @@ def render_sections(sections):
     return "".join(out)
 
 
+# ── The three blocks that make the report readable ────────────────────────
+#
+# A reader who does not know what they are holding reads every section
+# twice. These are the parts that stop that happening, and they are at the
+# top of the document for the same reason.
+
+
+def render_about(about):
+    """
+    What this document is, said before the first finding.
+
+    The audit used to open on an executive summary, which assumes the reader
+    already knows what an SEO audit is and what we did to produce one. They
+    do not. Three or four plain sentences — what we looked at, how, and what
+    the rest of the pages contain — cost a third of a page and remove the
+    question the reader otherwise carries through the whole report.
+    """
+    if not about:
+        return ""
+    body = about.get("body") or about.get("lede") or []
+    if isinstance(body, str):
+        body = [body]
+    out = ['<section class="block about"><h2>'
+           + esc(about.get("heading") or "What this report is") + "</h2>"]
+    for para in body:
+        out.append(f"<p>{esc(para)}</p>")
+    covers = about.get("covers") or []
+    if covers:
+        out.append('<ul class="covers">')
+        for row in covers:
+            if isinstance(row, dict):
+                what = row.get("section") or row.get("what") or ""
+                says = row.get("says") or row.get("note") or ""
+                out.append(f"<li><strong>{esc(what)}</strong>"
+                           + (f" — {esc(says)}" if says else "") + "</li>")
+            else:
+                out.append(f"<li>{esc(row)}</li>")
+        out.append("</ul>")
+    out.append("</section>")
+    return "".join(out)
+
+
+# Critical, High and Medium take the severity colours. Low does not: green
+# beside a thing we are telling the client to do reads as "this is fine",
+# which is the opposite of what the row says. It gets a neutral grey, which
+# is also how the reference report sets its least urgent rows.
+PRIORITY_ROLE = {"critical": "critical", "high": "serious", "medium": "warning"}
+PRIORITY_NEUTRAL = "#8b8a83"
+
+
+def render_recommendations(rows, lede=None):
+    """
+    Everything we would do, as a flat list, before any of the evidence.
+
+    Three columns and nothing else: what we'd do, which area it belongs to,
+    how urgent it is. A reader who stops after this page still knows what
+    they would be buying, and a reader who carries on now knows what each
+    later section is building towards.
+
+    It is not a how-to. Each row is the action named, not the method — the
+    `name it, don't fix it` line in references/report-template.md is the
+    same line here, and a row long enough to execute from has crossed it.
+    """
+    if not rows:
+        return ""
+    out = ['<section class="block"><h2>What we would do</h2>']
+    out.append(f'<p class="lede">{esc(lede)}</p>' if lede else
+               '<p class="lede">Every recommendation in this report, in one list. '
+               'The pages after it are the evidence behind each one.</p>')
+    out.append('<table class="scorecard recs"><thead><tr>'
+               '<th scope="col">What we would do</th>'
+               '<th scope="col">Area</th>'
+               '<th scope="col">Priority</th></tr></thead><tbody>')
+    for r in rows:
+        pri = str(r.get("priority", "")).strip()
+        role = PRIORITY_ROLE.get(pri.lower())
+        bg = STATUS[role] if role else PRIORITY_NEUTRAL
+        ink = "#0b0b0b" if role == "warning" else "#fff"
+        out.append(
+            f'<tr><th scope="row">{esc(r.get("action", ""))}</th>'
+            f'<td class="verdict-cell">{esc(r.get("area", ""))}</td>'
+            + (f'<td><span class="sev" style="background:{bg};color:{ink}">'
+               f'{esc(pri)} priority</span></td>' if pri else "<td></td>")
+            + "</tr>"
+        )
+    out.append("</tbody></table></section>")
+    return "".join(out)
+
+
+# A check's outcome, as a mark the reader reads without a legend.
+CHECK_MARKS = {
+    "pass": ("✓", "good"),
+    "fail": ("✕", "critical"),
+    "warn": ("!", "warning"),
+    "info": ("i", "info"),
+}
+
+
+def render_evidence(evidence):
+    """
+    The actual thing we read off the site, in a box, verbatim.
+
+    This is the part that makes a check checkable. "Your title is too long"
+    is an assertion; the title itself, with its character count beside it,
+    is something the reader can confirm in their own page source — and a
+    reader who confirms one finding believes the next forty.
+
+    Three shapes, because the evidence comes in three shapes:
+      "A string"                       → one line
+      [{"label": …, "value": …}, …]    → a label/value list
+      {"columns": [...], "rows": [[…]]} → a table, headers and all
+    """
+    if not evidence:
+        return ""
+    if isinstance(evidence, str):
+        return f'<div class="evidence"><p class="ev-line">{esc(evidence)}</p></div>'
+
+    if isinstance(evidence, dict) and evidence.get("columns"):
+        cols = evidence["columns"]
+        head = "".join(f'<th scope="col">{esc(c)}</th>' for c in cols)
+        body = []
+        for row in evidence.get("rows") or []:
+            cells = row if isinstance(row, (list, tuple)) else [row.get(c, "") for c in cols]
+            body.append("<tr>" + "".join(f"<td>{esc(c)}</td>" for c in cells) + "</tr>")
+        return ('<div class="evidence"><table class="ev-table"><thead><tr>'
+                + head + "</tr></thead><tbody>" + "".join(body) + "</tbody></table></div>")
+
+    rows = evidence if isinstance(evidence, list) else [evidence]
+    out = ['<div class="evidence"><dl class="ev-list">']
+    for row in rows:
+        if isinstance(row, dict):
+            out.append(f'<dt>{esc(row.get("label", ""))}</dt>'
+                       f'<dd>{esc(row.get("value", ""))}</dd>')
+        else:
+            out.append(f'<dd class="ev-line solo">{esc(row)}</dd>')
+    out.append("</dl></div>")
+    return "".join(out)
+
+
+def render_check(item):
+    """One check: the thing, the mark, what it is, the evidence, why it matters."""
+    state = str(item.get("state", "info")).strip().lower()
+    mark, role = CHECK_MARKS.get(state, CHECK_MARKS["info"])
+    colour = STATUS.get(role, "#6f6e68") if role != "info" else "#6f6e68"
+    out = ['<div class="check">',
+           '<div class="check-head">',
+           f'<h3>{esc(item.get("name", ""))}</h3>',
+           f'<span class="mark" style="color:{colour}" '
+           f'aria-label="{esc(state)}">{mark}</span>',
+           "</div>"]
+    if item.get("says"):
+        out.append(f'<p class="check-says">{esc(item["says"])}</p>')
+    out.append(render_evidence(item.get("evidence")))
+    if item.get("why"):
+        out.append(f'<p class="check-why">{esc(item["why"])}</p>')
+    out.append("</div>")
+    return "".join(out)
+
+
+def render_checks(groups):
+    """
+    The body of the report: every check we ran, grouped by area.
+
+    One shape, repeated. The heading names the thing checked — "Title Tag",
+    "Local Business Schema", "Website Load Speed" — never the finding, so
+    the reader can scan the left edge for the subject and the right edge for
+    the mark, and stop at the ones that matter to them. A heading that is
+    itself a finding ("Your title tags are too long on 12 pages") has to be
+    read before it can be skipped, which is the opposite of what a heading
+    is for.
+    """
+    if not groups:
+        return ""
+    out = []
+    for g in groups:
+        if not isinstance(g, dict):
+            continue
+        items = [i for i in (g.get("items") or []) if isinstance(i, dict)]
+        if not items:
+            continue
+        out.append('<section class="block checks-block">')
+        score = num(g.get("score"))
+        grade = letter_grade(score) if score is not None else ""
+        out.append(f'<h2>{esc(g.get("group", ""))}'
+                   + (f'<span class="grade-chip" style="border-color:{STATUS[status_for_score(score)]}">'
+                      f'{esc(grade)}</span>' if grade else "")
+                   + "</h2>")
+        if g.get("lede"):
+            out.append(f'<p class="lede">{esc(g["lede"])}</p>')
+        out.append('<div class="checks">')
+        for item in items:
+            out.append(render_check(item))
+        out.append("</div>")
+        if g.get("verdict"):
+            out.append(f'<p class="verdict">{esc(g["verdict"])}</p>')
+        out.append("</section>")
+    return "".join(out)
+
+
 STYLE = """
 /* A report, not a web page.
    White only, on purpose: this is printed, emailed and turned into a PDF, and
@@ -1368,6 +1580,46 @@ table.anchors .num{text-align:right;font-variant-numeric:tabular-nums;font-weigh
 .map-link{font-size:12.5px;margin:8px 0 0}
 .map-link a{color:var(--series-2)}
 
+/* ── what this report is ── */
+.about p{font-size:15px}
+ul.covers{margin:14px 0 0;padding:0;list-style:none}
+ul.covers li{font-size:14px;color:var(--ink-2);padding:7px 0 7px 0;
+  border-top:1px solid var(--border);line-height:1.55}
+ul.covers li strong{color:var(--ink)}
+
+/* ── the recommendations list ── */
+table.recs th[scope=row]{width:54%;font-weight:600;line-height:1.5}
+table.recs td:last-child{width:120px;text-align:right;padding-right:0}
+
+/* ── checks: the repeated atom ──
+   Heading left, mark right, one sentence of state, the evidence verbatim,
+   one sentence on why the thing matters. Same shape every time, so the
+   reader learns it once and then skims. */
+.checks{display:block}
+.check{padding:18px 0;border-top:1px solid var(--border)}
+.check:first-child{border-top:0;padding-top:4px}
+.check-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.check-head h3{margin:0;font-size:15.5px;font-weight:700;letter-spacing:-.01em}
+.mark{font-size:20px;line-height:1;font-weight:700;flex:0 0 auto;padding-top:1px}
+.check-says{margin:7px 0 0;font-size:14.5px;color:var(--ink-2);line-height:1.6}
+.check-why{margin:10px 0 0;font-size:13px;color:var(--muted);line-height:1.6}
+.evidence{margin:12px 0 0;border:1px solid var(--border);border-radius:6px;
+  background:#fbfaf8;padding:10px 14px;overflow-x:auto}
+.ev-line{margin:0;font-size:13px;line-height:1.55;word-break:break-word}
+dl.ev-list{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 18px;font-size:13px}
+dl.ev-list dt{color:var(--muted);white-space:nowrap}
+dl.ev-list dd{margin:0;color:var(--ink);word-break:break-word;
+  font-variant-numeric:tabular-nums}
+dl.ev-list dd.solo{grid-column:1/-1}
+table.ev-table{width:100%;border-collapse:collapse;font-size:12.5px}
+table.ev-table th{text-align:left;font-size:10px;letter-spacing:.9px;text-transform:uppercase;
+  color:var(--muted);font-weight:700;padding:2px 14px 6px 0;border-bottom:1px solid var(--border)}
+table.ev-table td{padding:6px 14px 6px 0;vertical-align:top;line-height:1.5;
+  border-bottom:1px solid var(--border)}
+table.ev-table tr:last-child td{border-bottom:0}
+.grade-chip{font-size:14px;font-weight:700;letter-spacing:.5px;padding:2px 10px;
+  border:2px solid var(--border);border-radius:14px;line-height:1.5}
+
 /* ── chart ── */
 .chart-figure{margin:0}
 .chart{max-width:100%;height:auto;display:block}
@@ -1401,6 +1653,9 @@ table.anchors .num{text-align:right;font-variant-numeric:tabular-nums;font-weigh
   .bar-cell{display:none}
   .tile + .tile{padding-left:0;border-left:0;border-top:1px solid var(--border)}
   table.scorecard th[scope=row]{width:auto}
+  table.recs th[scope=row]{width:auto}
+  dl.ev-list{grid-template-columns:1fr}
+  dl.ev-list dt{margin-top:6px}
 }
 """
 
@@ -1426,6 +1681,12 @@ def build(data):
         + '<div class="cover-rule"></div></header>',
     ]
 
+    # Before anything is scored: what this document is. The reader has not
+    # commissioned an audit before and does not know what one contains, and
+    # a report that opens on a 62/100 asks them to judge a number whose
+    # subject they have not been told yet.
+    parts.append(render_about(data.get("about")))
+
     # Executive summary, led by the score, because it is the one number a
     # skimming reader takes away.
     health = data.get("health") or {}
@@ -1441,6 +1702,14 @@ def build(data):
         parts.append("</div></div></section>")
 
     parts.append(render_headlines(data.get("headlines")))
+
+    # Everything we would do, in one list, before any of the evidence. A
+    # reader who stops here still knows what they would be buying.
+    recs = data.get("recommendations") or {}
+    if isinstance(recs, list):
+        recs = {"rows": recs}
+    parts.append(render_recommendations(recs.get("rows"), recs.get("lede")))
+
     parts.append(render_scorecard(data.get("scorecard")))
 
     parts.append(render_search_presence(data))
@@ -1460,9 +1729,14 @@ def build(data):
     parts.append(render_local(data.get("local")))
     parts.append(render_speed(data.get("speed")))
     parts.append(render_onpage(data.get("onpage")))
-    parts.append(render_plans(data.get("plans")))
     parts.append(render_anchors(data))
+    parts.append(render_checks(data.get("checks")))
     parts.append(render_sections(data.get("sections")))
+    # The two plans sit at the bottom, immediately before the closing. They
+    # are what the reader chooses between once they have read the findings;
+    # placed earlier they interrupt the evidence with a price list that has
+    # no prices in it.
+    parts.append(render_plans(data.get("plans")))
 
     closing = data.get("closing") or {}
     if closing:

@@ -39,7 +39,12 @@ function date_i18n( $f, $t ) { return gmdate( $f, $t ); }
 function current_time( $t ) { return $t === 'timestamp' ? time() : gmdate( 'Y-m-d H:i:s' ); }
 
 /** 40 days of readings, the last 30 of which are the window. */
-function six_fake_days( $n = 40, $start = '2026-10-01' ) {
+/* Dates are relative to today, never pinned. A fixture written against
+ * fixed dates tests the calendar: these ran green through November and went
+ * red on 1 December, because last_calendar_month() asks what month it is
+ * now and the fixture still held October. */
+function six_fake_days( $n = 40, $start = null ) {
+	$start = $start ?: gmdate( 'Y-m-d', strtotime( '-' . ( $n - 1 ) . ' days' ) );
 	$dates = array(); $vals = array();
 	for ( $i = 0; $i < $n; $i++ ) {
 		$dates[] = gmdate( 'Y-m-d', strtotime( $start . ' +' . $i . ' days' ) );
@@ -51,9 +56,9 @@ function six_fake_days( $n = 40, $start = '2026-10-01' ) {
 class Six_Tracking {
 	public static $has = true;
 	public static $projected = true;
-	public static $start = '2026-10-21';
+	public static $start = null;   // set below, relative to today
 
-	public static $from = '2026-10-01';
+	public static $from = null;    // set below, relative to today
 	public static $ndays = 40;
 
 	public static function graph_series( $uid, $key = '', $days = 180 ) {
@@ -103,6 +108,11 @@ class Six_Performance {
 	public static function projection_due( $cid, $key, $by ) { return null; }
 }
 
+// The stub's defaults, relative to today. Set here rather than in the class
+// body because a property initialiser cannot call a function.
+Six_Tracking::$start = Six_Tracking::$start ?: gmdate( 'Y-m-d', strtotime( '-20 days' ) );
+Six_Tracking::$from  = Six_Tracking::$from  ?: gmdate( 'Y-m-d', strtotime( '-39 days' ) );
+
 require dirname( __DIR__, 2 ) . '/portal/class-dashboard-metrics.php';
 
 $CTX = array( 'slugs' => array( 'seo' ), 'budgets' => array( 'seo' => 1500 ), 'kpi' => array(), 'cpc' => 0 );
@@ -122,7 +132,7 @@ check( 'with a headline figure summed from the real readings',
 
 // ── The split, and the second line ───────────────────────────────────────
 check( 'the split lands on the day work began',
-	( $v['split_on'] ?? '' ) === '2026-10-21', $v['split_on'] ?? 'none' );
+	( $v['split_on'] ?? '' ) === Six_Tracking::$start, $v['split_on'] ?? 'none' );
 check( 'the "without us" line is drawn', ( $v['projected_from'] ?? '' ) === 'fit' );
 $before = array_column( $v['points'], 'before' );
 check( 'and only from the split onwards',
@@ -136,7 +146,7 @@ check( 'with no start date there is still a chart', ! empty( $v2['has'] ) );
 check( 'but only one line', ( $v2['projected_from'] ?? '' ) === 'none' );
 check( 'and the blocker names the missing date', ( $v2['blocker'] ?? '' ) === 'no_start',
 	$v2['blocker'] ?? 'none' );
-Six_Tracking::$start = '2026-10-21';
+Six_Tracking::$start = gmdate( 'Y-m-d', strtotime( '-20 days' ) );
 
 // Not enough pre-engagement history: one line, and a different reason.
 Six_Tracking::$projected = false;
@@ -212,15 +222,26 @@ check( 'and the anchor that moved it is gone',
  * decided from `count($vals) > 6` that five readings could not be a daily
  * series — so it averaged them and labelled the result as the month. */
 echo "\n-- Last month against last 30 days --\n";
-Six_Tracking::$start     = '2026-10-21';
+/* Relative to today, never pinned to a date. These assertions were written
+ * against 1 Oct – 9 Nov while last_calendar_month() asks what month it is
+ * NOW, so they passed in November and failed on 1 December — the fixture
+ * held all of October and none of November. A test that only passes in one
+ * calendar month is testing the calendar. */
+$lm_from  = gmdate( 'Y-m-01', strtotime( 'first day of last month' ) );
+$lm_label = gmdate( 'F Y', strtotime( $lm_from ) );
+// From the 1st of last month to the 9th of this one: last month complete,
+// this month partial, which is the shape the real series has.
+$lm_days  = (int) round( ( strtotime( gmdate( 'Y-m-09' ) ) - strtotime( $lm_from ) ) / 86400 );
+
+Six_Tracking::$start     = gmdate( 'Y-m-21', strtotime( $lm_from ) );
 Six_Tracking::$projected = true;
-Six_Tracking::$from      = '2026-10-01';
-Six_Tracking::$ndays     = 40;              // 1 Oct – 9 Nov: October complete
+Six_Tracking::$from      = $lm_from;
+Six_Tracking::$ndays     = $lm_days;
 $vm = Six_Dash_Metrics::visitor_series( 7, $CTX );
 $lm = $vm['last_month'] ?? null;
 check( 'last month is reported when the month is actually held',
-	is_array( $lm ) && ( $lm['label'] ?? '' ) === 'October 2026',
-	'got ' . var_export( $lm, true ) );
+	is_array( $lm ) && ( $lm['label'] ?? '' ) === $lm_label,
+	'got ' . var_export( $lm, true ) . ' — wanted ' . $lm_label );
 check( '  and it is the month TOTAL, not the mean of a few days',
 	is_array( $lm ) && (int) $lm['value'] > 5000,
 	'got ' . ( is_array( $lm ) ? $lm['value'] : 'null' )
@@ -236,8 +257,9 @@ check( '  so it is the same kind of number as the 30-day figure',
  * A partial month summed is a total that is quietly too low, which is worse
  * than an absent figure, because the client puts it beside this month's and
  * reads a fall that did not happen. */
-Six_Tracking::$from  = '2026-10-24';        // only the tail of October
-Six_Tracking::$ndays = 32;
+// Start three days before last month ended: only its tail is held.
+Six_Tracking::$from  = gmdate( 'Y-m-d', strtotime( $lm_from . ' +' . ( (int) gmdate( 't', strtotime( $lm_from ) ) - 4 ) . ' days' ) );
+Six_Tracking::$ndays = (int) gmdate( 'j' ) + 4;
 $vp = Six_Dash_Metrics::visitor_series( 7, $CTX );
 check( 'a month we only partly hold is left out rather than under-reported',
 	( $vp['last_month'] ?? null ) === null,
@@ -276,7 +298,7 @@ check( 'and the legend does not key a line that was not drawn',
  * could not tell a quiet fortnight from a trend. The daily series is
  * already fetched over 180 days, so the longer windows cost nothing. */
 echo "\n-- Choosing how far back to look --\n";
-Six_Tracking::$from  = '2026-06-01';
+Six_Tracking::$from  = gmdate( 'Y-m-d', strtotime( '-180 days' ) );
 Six_Tracking::$ndays = 180;
 $w30 = Six_Dash_Metrics::visitor_series( 7, $CTX + array( 'window' => 30 ) );
 $w90 = Six_Dash_Metrics::visitor_series( 7, array( 'window' => 90 ) + $CTX );

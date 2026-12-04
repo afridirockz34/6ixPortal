@@ -254,16 +254,22 @@ ok("at most ten anchors are drawn",
    .count("<tr>") == 11, "ten rows plus the header")
 ok("no anchors renders nothing", render.render_anchors({}) == "")
 
+# The grades are pinned to the renderer's own status bands, not to a US
+# academic scale. 41 is `serious` — amber — everywhere else in this report,
+# and the scale this started from called it an F, so the meter and the letter
+# beside it disagreed. tools/tests/test_audit_checks.py walks the whole range
+# against status_for_score; these are the spot values.
 ok("97 is an A+", render.letter_grade(97) == "A+")
 ok("83 is a B", render.letter_grade(83) == "B")
-ok("41 is an F", render.letter_grade(41) == "F")
+ok("41 is a D, the band its amber meter is in", render.letter_grade(41) == "D")
+ok("29 is an F, where the meter turns red", render.letter_grade(29) == "F")
 ok("0 is still an F", render.letter_grade(0) == "F")
 ok("a missing score has no grade", render.letter_grade(None) == "")
 g = render.gauge(41, label="SEO Health Score")
-ok("the gauge shows the grade beside the number", ">F<" in g)
+ok("the gauge shows the grade beside the number", ">D<" in g)
 ok("and still shows the number itself", ">41<" in g)
 ok("a gauge out of something other than 100 gets no grade",
-   ">F<" not in render.gauge(2, out_of=5),
+   ">D<" not in render.gauge(2, out_of=5),
    "a letter grade only means anything on a 0-100 scale")
 
 print("\n── The checker reads the report the client will actually get ────────")

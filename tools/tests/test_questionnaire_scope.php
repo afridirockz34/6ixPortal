@@ -17,9 +17,16 @@
  * question whose answer had never been stored under that key, which is why
  * some of them came back blank.
  *
- * A questionnaire is a thing you hand somebody. Its contents do not change
- * while they are filling it in. The scope is frozen when it is issued, and
- * re-issuing is the deliberate act that adds a new service's questions.
+ * A questionnaire is a thing you hand somebody. The scope is frozen when it
+ * is issued, so the advisor can see what was asked and what was not.
+ *
+ * What the frozen scope is NOT is the set of questions the client may
+ * answer. Those are the union of the frozen scope and whatever they are
+ * paying for now — see six_questionnaire_answerable_slugs(). Treating the
+ * frozen list as the answerable one, while the page drew the live one, is
+ * what made a questionnaire unsubmittable with no visible blank question.
+ * A service added after issue gets its questions asked; a service dropped
+ * after issue keeps its questions answerable rather than blocking submit.
  *
  * The third rule: a finished questionnaire clears itself after three days,
  * rather than staying at the top of the client's dashboard for ever.
@@ -214,6 +221,79 @@ foreach ( array(
 		strpos( $src, "getAttribute('data-max')" ) !== false,
 		'showProgress() runs after every autosave and would otherwise put the long list straight back' );
 }
+
+// ── The form and the submit button must agree ───────────────────────────
+/* The bug this prevents, reported by a real client after forty minutes of
+ * typing: "it says one question still needs an answer before you can submit,
+ * and I can't find any question that has no answer."
+ *
+ * questionnaire-page.php queried the LIVE services to decide what to draw.
+ * six_submit_strategy_questionnaire() used six_questionnaire_client_slugs(),
+ * which returns the FROZEN scope. Change a client's services after the
+ * questionnaire is issued — adding Google Business Profile to an SEO
+ * engagement does it — and the page renders one set of questions while
+ * submit demands another. A required question for a frozen-but-not-live
+ * service was never drawn, so it could never be answered, so submit refused
+ * for ever. The "Still to answer" link pointed at an anchor that did not
+ * exist and clicking it did nothing.
+ *
+ * The invariant: ONE function decides what is answerable, and everything
+ * that renders or validates calls it. */
+echo "\n-- The form and the submit button agree --\n";
+reset_client();
+$GLOBALS['wpdb']->slugs = array( 'seo' );
+six_issue_strategy_questionnaire( $CLIENT, false );
+
+// Services change after issue: GMB added, which is the common case.
+$GLOBALS['wpdb']->slugs = array( 'seo', 'google-business' );
+check( 'the frozen scope still remembers what was issued',
+	six_questionnaire_client_slugs( $CLIENT ) === array( 'seo' ) );
+check( 'but a service added since is answerable',
+	in_array( 'google-business', six_questionnaire_answerable_slugs( $CLIENT ), true ),
+	implode( ',', six_questionnaire_answerable_slugs( $CLIENT ) )
+	. ' — a client paying for GMB whose GMB questions were never asked' );
+check( '  and the service they were issued for still is',
+	in_array( 'seo', six_questionnaire_answerable_slugs( $CLIENT ), true ) );
+
+// The reverse: a service DROPPED after issue used to block submit for ever,
+// because its questions were still required and no longer drawn.
+$GLOBALS['wpdb']->slugs = array( 'seo' );
+$frozen = array( 'seo', 'google-ads' );
+update_user_meta( $CLIENT, SIX_Q_SCOPE_META, $frozen );
+$answerable = six_questionnaire_answerable_slugs( $CLIENT );
+check( 'a service dropped after issue stays answerable rather than blocking',
+	in_array( 'google-ads', $answerable, true ),
+	implode( ',', $answerable )
+	. ' — its questions are still required, so they still have to be drawn' );
+
+/* The invariant itself, read off the source. A future edit that points one
+ * of these at the live or frozen list again reintroduces the bug, and the
+ * symptom is a client who cannot submit and cannot see why. */
+echo "\n-- One function decides, everywhere --\n";
+$root = dirname( __DIR__, 2 );
+foreach ( array(
+	'portal/questionnaire-page.php'            => 'the public questionnaire page',
+	'portal/data-seo-questionnaire.php'        => 'the submit handler',
+	'portal/ajax-handlers.php'                 => 'the autosave and progress endpoints',
+	'portal/templates/customer-dashboard.php'  => 'the in-portal questionnaire',
+) as $rel => $what ) {
+	$src = file_get_contents( $root . '/' . $rel );
+	check( "$what asks six_questionnaire_answerable_slugs()",
+		strpos( $src, 'six_questionnaire_answerable_slugs(' ) !== false, $rel );
+}
+$page = file_get_contents( $root . '/portal/questionnaire-page.php' );
+check( 'the page no longer queries six_client_services itself',
+	strpos( $page, 'FROM {$wpdb->prefix}six_client_services' ) === false,
+	'that query is what disagreed with the validator' );
+check( 'and a jump to a question that is not on the page says so',
+	strpos( $page, 'not on this form' ) !== false,
+	'a silent return is how "one question needs an answer" became unfindable' );
+
+$data = file_get_contents( $root . '/portal/data-seo-questionnaire.php' );
+check( 'the refusal names the questions rather than counting them',
+	strpos( $data, '$o[\'label\']' ) !== false
+	&& strpos( $data, 'and \' . ( $n - 3 ) . \' more\'' ) !== false,
+	'the list was always in $progress; it was just never shown' );
 
 echo "\nPassed: $pass  Failed: $fail\n";
 exit( $fail ? 1 : 0 );

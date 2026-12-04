@@ -16,6 +16,48 @@
     "date": "9 November 2026",
     "prepared_by": "6ix Developers"
   },
+  "about": {
+    "heading": "What this report is",
+    "body": [
+      "We looked at northsideplumbing.ca the way Google looks at it, and then the way somebody searching for a plumber in Toronto looks at it. Everything in here was read off the live site, off Google's own measurement tools, or off third-party data we've named where we've used it.",
+      "Nothing in this report is a projection. Where we couldn't measure something, we've said so instead of estimating it.",
+      "It's about forty minutes to read in full. If you only read one page, read the next one."
+    ],
+    "covers": [
+      {
+        "section": "Executive summary",
+        "says": "the one score, and the three things behind it"
+      },
+      {
+        "section": "What we would do",
+        "says": "every recommendation in this report, in one list"
+      },
+      {
+        "section": "Scorecard",
+        "says": "each area we checked, scored out of 100"
+      },
+      {
+        "section": "Competitor analysis",
+        "says": "you against three named firms on the same searches"
+      },
+      {
+        "section": "Google Business Profile",
+        "says": "where you come up on the map, and where you don't"
+      },
+      {
+        "section": "Website speed",
+        "says": "what your pages do when somebody opens one"
+      },
+      {
+        "section": "On-page checks",
+        "says": "every title, description and heading we read, one at a time"
+      },
+      {
+        "section": "Two ways to do this",
+        "says": "what a twelve-month plan covers, and what six months covers"
+      }
+    ]
+  },
   "health": {
     "score": 41,
     "note": "Six categories scored; AI-visibility was not run and its weight was redistributed."
@@ -47,6 +89,56 @@
       "good": true
     }
   ],
+  "recommendations": {
+    "lede": "Everything we'd do, in one list. The pages after it are the evidence behind each line.",
+    "rows": [
+      {
+        "action": "Build service pages for the emergency callout searches",
+        "area": "Organic keyword visibility",
+        "priority": "Critical"
+      },
+      {
+        "action": "Cut the page weight so the site loads on a phone",
+        "area": "Website speed",
+        "priority": "Critical"
+      },
+      {
+        "action": "Recover the 47 referring domains pointing at dead pages",
+        "area": "Backlink profile",
+        "priority": "High"
+      },
+      {
+        "action": "Rewrite the page titles and meta descriptions",
+        "area": "On-page",
+        "priority": "High"
+      },
+      {
+        "action": "Extend Google Business Profile coverage east of Victoria Park",
+        "area": "Local visibility",
+        "priority": "High"
+      },
+      {
+        "action": "Add local business schema to the site",
+        "area": "Technical",
+        "priority": "Medium"
+      },
+      {
+        "action": "Write the service pages the competitor gap shows are missing",
+        "area": "Content gaps",
+        "priority": "Medium"
+      },
+      {
+        "action": "Put the address on the website alongside the phone number",
+        "area": "Local visibility",
+        "priority": "Medium"
+      },
+      {
+        "action": "Add a DMARC record",
+        "area": "Technical",
+        "priority": "Low"
+      }
+    ]
+  },
   "scorecard": [
     {
       "category": "Organic keyword visibility",
@@ -98,6 +190,44 @@
       "verdict": "Not checked for this audit; its weight was redistributed across the categories above."
     }
   ],
+  "serp": {
+    "site": "Northside Plumbing",
+    "url": "https://northsideplumbing.ca",
+    "title": "Northside Plumbing | Plumber in Toronto",
+    "description": "Northside Plumbing provides plumbing services in Toronto and the GTA. Call us today for a quote on the next job.",
+    "note": "Nothing in that snippet says emergency, 24-hour or same-day — the words somebody types when their basement is flooding."
+  },
+  "positions": {
+    "source": "Ahrefs, Canada",
+    "bands": [
+      {
+        "band": "Position 1",
+        "count": 1
+      },
+      {
+        "band": "Positions 2–3",
+        "count": 3
+      },
+      {
+        "band": "Positions 4–10",
+        "count": 12
+      },
+      {
+        "band": "Positions 11–20",
+        "count": 12,
+        "note": "page two — the nearest real gains"
+      },
+      {
+        "band": "Positions 21–50",
+        "count": 31
+      },
+      {
+        "band": "Positions 51–100",
+        "count": 28
+      }
+    ],
+    "verdict": "Four keywords in the top three out of 87. The twelve on page two are the shortest route to traffic, because they already rank."
+  },
   "competitors": {
     "metric": "Estimated monthly organic visits",
     "source": "Ahrefs, Canada — estimated visits from the keywords Ahrefs tracks, not analytics",
@@ -752,68 +882,6 @@
     "bounce_rate_unavailable": "Bounce rate — how many visitors leave without going any further — is measured in Northside Plumbing's own Google Analytics, which we do not have access to. It is one of the three answers that would most sharpen this audit.",
     "verdict": "A visitor on a phone waits over three seconds before anything appears. The industry pattern is that a large share of them do not wait."
   },
-  "sections": [
-    {
-      "category": "Organic keyword visibility",
-      "title": "The emergency terms go to competitors",
-      "severity": "Critical",
-      "finding": "Northside Plumbing ranks 14th for \"emergency plumber toronto\" (1,900 searches a month) and do not appear in the first five pages for \"burst pipe repair toronto\" (590 a month). Both are terms firstrankplumbing.ca holds in the top three.",
-      "why": "Northside Plumbing told us emergency callouts are the most profitable work, and that most inquiries arrive by phone. These are the searches made by someone who will call the first number they find, and they are not finding yours.",
-      "teaser": "Closing this is a service-page and local-signal problem rather than a content-volume one — it is the first thing the SEO engagement would address, because it is the shortest path to calls."
-    },
-    {
-      "category": "Technical and on-page",
-      "title": "Twenty-three pages have no meta description",
-      "severity": "High",
-      "finding": "23 of 41 indexed pages have no meta description, including the service pages for drain cleaning and water-heater installation.",
-      "why": "Google writes its own snippet when there is nothing to use, and the sentence it picks is the one that decides whether somebody clicks this result or the one above it.",
-      "teaser": "A pass over the indexed pages is part of the technical SEO work and does not depend on anything else being fixed first."
-    }
-  ],
-  "closing": {
-    "heading": "What we would do about it",
-    "body": "The findings above fall into three pieces of work: the technical and speed problems holding every page back, the service pages that do not exist for two of the four services, and the local signals that decide who appears for an emergency search in your postcodes.",
-    "service": "This is the scope of our SEO engagement for local service businesses.",
-    "next_step": "The next step is a 30-minute call to go through these findings and agree which of the three to start with."
-  },
-  "serp": {
-    "site": "Northside Plumbing",
-    "url": "https://northsideplumbing.ca",
-    "title": "Northside Plumbing | Plumber in Toronto",
-    "description": "Northside Plumbing provides plumbing services in Toronto and the GTA. Call us today for a quote on the next job.",
-    "note": "Nothing in that snippet says emergency, 24-hour or same-day — the words somebody types when their basement is flooding."
-  },
-  "positions": {
-    "source": "Ahrefs, Canada",
-    "bands": [
-      {
-        "band": "Position 1",
-        "count": 1
-      },
-      {
-        "band": "Positions 2–3",
-        "count": 3
-      },
-      {
-        "band": "Positions 4–10",
-        "count": 12
-      },
-      {
-        "band": "Positions 11–20",
-        "count": 12,
-        "note": "page two — the nearest real gains"
-      },
-      {
-        "band": "Positions 21–50",
-        "count": 31
-      },
-      {
-        "band": "Positions 51–100",
-        "count": 28
-      }
-    ],
-    "verdict": "Four keywords in the top three out of 87. The twelve on page two are the shortest route to traffic, because they already rank."
-  },
   "anchors_lede": "The words other sites use when they link to Northside Plumbing. Google reads these as a description of what you do.",
   "anchors": [
     {
@@ -842,5 +910,158 @@
       "kind": "keyword"
     }
   ],
-  "anchors_verdict": "Two links in eighty-seven describe the service. The rest give the address or nothing at all, which tells Google nothing about the trade."
+  "anchors_verdict": "Two links in eighty-seven describe the service. The rest give the address or nothing at all, which tells Google nothing about the trade.",
+  "checks": [
+    {
+      "group": "On-page",
+      "score": 58,
+      "lede": "These are the parts of your homepage Google reads before it reads anything else. We've shown you what's on the page now, so you can check each one against your own page source.",
+      "items": [
+        {
+          "name": "Title Tag",
+          "state": "warn",
+          "says": "You have a title tag, but at 28 characters it's shorter than the 50 to 60 that Google will show in full.",
+          "evidence": [
+            {
+              "label": "Title",
+              "value": "Northside Plumbing | Toronto"
+            },
+            {
+              "label": "Length",
+              "value": "28"
+            }
+          ],
+          "why": "The title tag is the blue line somebody clicks in a search result, and it's the strongest single signal of what a page is about."
+        },
+        {
+          "name": "Meta Description",
+          "state": "fail",
+          "says": "Your homepage has no meta description, so Google writes its own from whatever text it finds first.",
+          "evidence": "No meta description tag found on the page.",
+          "why": "The meta description is the grey text under the title in a search result. It doesn't affect ranking, but it's most of what decides whether somebody clicks."
+        },
+        {
+          "name": "H1 Heading",
+          "state": "pass",
+          "says": "Your page has one H1 heading, which is what it should have.",
+          "evidence": [
+            {
+              "label": "H1",
+              "value": "Plumbing services in Toronto"
+            }
+          ],
+          "why": "The H1 is the page's own headline. More than one, or none at all, makes it harder for Google to tell what the page is for."
+        },
+        {
+          "name": "Image Alt Text",
+          "state": "fail",
+          "says": "Fourteen of the 22 images on your page have no alt text.",
+          "evidence": {
+            "columns": [
+              "Image",
+              "Where it sits",
+              "Alt text"
+            ],
+            "rows": [
+              [
+                "hero-van.jpg",
+                "Top of the page",
+                "— none —"
+              ],
+              [
+                "team-2024.jpg",
+                "About section",
+                "— none —"
+              ],
+              [
+                "logo.png",
+                "Header",
+                "Northside Plumbing"
+              ]
+            ]
+          },
+          "why": "Alt text is what a screen reader says out loud and what Google reads instead of the picture. A photograph with none is invisible to both."
+        },
+        {
+          "name": "Canonical Tag",
+          "state": "pass",
+          "says": "Your page specifies a canonical URL, and it points at itself.",
+          "evidence": "https://northsideplumbing.ca/",
+          "why": "A canonical tag tells Google which address is the real one when the same page can be reached several ways."
+        }
+      ],
+      "verdict": "The titles and descriptions are the quickest of these to put right, and they're the ones that show up in a search result."
+    },
+    {
+      "group": "Local SEO",
+      "score": 64,
+      "lede": "What a search engine can tell about where you are and what you cover, from the website alone.",
+      "items": [
+        {
+          "name": "Address and Phone on the Website",
+          "state": "fail",
+          "says": "We found your phone number on the page, but not your address.",
+          "evidence": [
+            {
+              "label": "Phone",
+              "value": "+1 416 555 0199"
+            },
+            {
+              "label": "Address",
+              "value": "— not found —"
+            }
+          ],
+          "why": "The address on the website is what Google matches against your Business Profile. When the two don't agree, or one is missing, the profile ranks lower on the map."
+        },
+        {
+          "name": "Local Business Schema",
+          "state": "fail",
+          "says": "There's no local business schema on your page.",
+          "evidence": "No LocalBusiness or Plumber schema found.",
+          "why": "Schema is a block of code that states your name, address, hours and service area in a form search engines read directly rather than guess at."
+        },
+        {
+          "name": "Google Business Profile",
+          "state": "pass",
+          "says": "You have a Google Business Profile, and it links to this website.",
+          "evidence": [
+            {
+              "label": "Profile",
+              "value": "Northside Plumbing"
+            },
+            {
+              "label": "Reviews",
+              "value": "4.7 from 63 reviews"
+            }
+          ],
+          "why": "The Business Profile is what fills the map pack — the three results above the normal ones on a local search."
+        }
+      ],
+      "verdict": "The profile itself is in good shape. What's missing is everything on the website that backs it up."
+    }
+  ],
+  "sections": [
+    {
+      "category": "Organic keyword visibility",
+      "title": "The emergency terms go to competitors",
+      "severity": "Critical",
+      "finding": "Northside Plumbing ranks 14th for \"emergency plumber toronto\" (1,900 searches a month) and do not appear in the first five pages for \"burst pipe repair toronto\" (590 a month). Both are terms firstrankplumbing.ca holds in the top three.",
+      "why": "Northside Plumbing told us emergency callouts are the most profitable work, and that most inquiries arrive by phone. These are the searches made by someone who will call the first number they find, and they are not finding yours.",
+      "teaser": "Closing this is a service-page and local-signal problem rather than a content-volume one — it is the first thing the SEO engagement would address, because it is the shortest path to calls."
+    },
+    {
+      "category": "Technical and on-page",
+      "title": "Twenty-three pages have no meta description",
+      "severity": "High",
+      "finding": "23 of 41 indexed pages have no meta description, including the service pages for drain cleaning and water-heater installation.",
+      "why": "Google writes its own snippet when there is nothing to use, and the sentence it picks is the one that decides whether somebody clicks this result or the one above it.",
+      "teaser": "A pass over the indexed pages is part of the technical SEO work and does not depend on anything else being fixed first."
+    }
+  ],
+  "closing": {
+    "heading": "What we would do about it",
+    "body": "The findings above fall into three pieces of work: the technical and speed problems holding every page back, the service pages that do not exist for two of the four services, and the local signals that decide who appears for an emergency search in your postcodes.",
+    "service": "This is the scope of our SEO engagement for local service businesses.",
+    "next_step": "The next step is a 30-minute call to go through these findings and agree which of the three to start with."
+  }
 }

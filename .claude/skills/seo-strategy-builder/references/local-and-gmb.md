@@ -182,6 +182,55 @@ The second table is the keywords themselves, each with `Est. MSV`,
 `Local Priority` (Critical / High / Med) and the `GMB Placement` naming one or
 more elements from the table above.
 
+### Every field on the profile is a keyword field. Write it that way.
+
+The commonest waste on a profile we manage: the services list reads
+**"Impaired driving"**. Nobody searches that. They search **"impaired driving
+lawyer"**, and the entry we control could have said so.
+
+So every piece of text on the profile takes its wording from the keyword
+research, not from the client's internal name for the thing:
+
+| Field | Not this | This |
+|---|---|---|
+| Service entry | Impaired driving | Impaired driving lawyer |
+| Service entry | Sexual assault | Sexual assault defence lawyer |
+| Service description | We handle impaired driving matters. | Impaired driving lawyer serving Toronto and Brampton. We defend DUI and over-80 charges, challenge the breath test and the stop itself … |
+| Service area | Toronto | Every city in the plan, named — see *Service area* above |
+
+**Use the character limit.** Each of these fields has one, and a field at a
+quarter of its limit is three quarters of a free ranking signal thrown away.
+Write to the limit, in sentences, with the keyword in the first few words:
+
+| Field | Limit | Write to |
+|---|---|---|
+| Business description | 750 characters | 700+ |
+| Service description | 300 characters each | 270+ |
+| Google Post | 1,500 characters | 900+, and never under 300 |
+| Q&A answer | 1,000 characters | 400+ |
+
+The one rule that overrides "use the limit": it still has to read as something
+a person wrote. A padded field reads as padding to the client and to Google,
+and the client is the one who will open it.
+
+### Posting cadence, by engagement length
+
+Set in the plan, not left to whoever is doing the month:
+
+| Engagement | Posts | Why |
+|---|---|---|
+| **12 months** | **one a week** | The cadence a profile needs to stay active. Posts go stale and stop showing, so the floor is weekly |
+| **6 months** | **one every two weeks** | Half the term, half the budget. Fortnightly keeps the profile from going quiet without pretending the shorter engagement buys the same volume |
+
+**Posting starts in month one, always.** It is the one piece of work a client
+can open on their phone and see in the first month, and a first month of
+titles, schema and internal links reads as a month of nothing. See
+`document-assembly.md`.
+
+Each post carries one service keyword and the city, naturally, in the first
+sentence — the same terms the service entries use, so the profile is
+consistent about what it is for.
+
 **"Near me" terms belong in this list and not the website keyword list.** They
 are answered by the profile and the service area, not by a page. Putting them
 in the website set produces pages built to rank for something a page cannot

@@ -15,6 +15,16 @@ Usage:
     table, e.g. "Blog post", "Service page", "Location page", "Audience page".
     Matching is case-insensitive and ignores extra whitespace.
 
+Options:
+    --site=example.com   The client's own domain, so an absolute link to
+                         their site counts as internal. Without it the
+                         checker looks for a `Site:` or `Domain:` line in
+                         the draft, and failing that counts only relative
+                         links. There is no default domain: one was written
+                         into this script from the worked example and scored
+                         every other client's draft at zero internal links.
+    --approver=NAME      Who signs the draft off.
+
 Exits 0 if all checks pass, 1 if any check fails (so it's usable in a
 loop/CI-style workflow, not just interactively).
 """
@@ -73,15 +83,56 @@ def word_count(text: str, whole_file: bool = False) -> int:
     return len(words)
 
 
-def count_internal_links(text: str) -> int:
-    # Counts markdown links that look internal: relative paths, or paths
-    # starting with "/". Links to http(s) external domains are excluded.
+def count_internal_links(text: str, site: str = "") -> int:
+    """Markdown links that point at the client's own site.
+
+    Relative paths and paths starting with "/" are internal by definition.
+    An absolute link is internal when its host matches the client's domain.
+
+    `nrlawyers.com` used to be written into this line, carried over from the
+    worked example, with a comment telling the reader to adjust it per
+    project. Nobody does, and the failure is silent in the direction that
+    costs: every other client's draft scored **zero** internal links however
+    many it had, until somebody happened to write them as relative paths.
+    A hardcoded client name in a shared checker is a bug, not a setting.
+
+    The domain now comes from the draft itself — a `Site:` or `Domain:` line
+    in the front matter, or `--site` on the command line. With neither, only
+    relative links count, which is the safe direction: it under-counts and
+    says so rather than quietly passing a draft that links nowhere.
+    """
+    host = _host_of(site) if site else _site_from_draft(text)
     links = re.findall(r"\[[^\]]*\]\(([^)]+)\)", text)
-    internal = [
-        l for l in links
-        if not re.match(r"^https?://", l.strip()) or "nrlawyers.com" in l  # adjust per-project if the client's own domain differs
-    ]
+    internal = []
+    for raw in links:
+        l = raw.strip()
+        if not re.match(r"^[a-z][a-z0-9+.-]*://", l, re.I):
+            # Relative, root-relative or an anchor. Not mailto:/tel:, which
+            # the scheme test above already excluded.
+            if not l.startswith(("mailto:", "tel:", "#")):
+                internal.append(l)
+        elif host and _host_of(l) == host:
+            internal.append(l)
     return len(internal)
+
+
+def _host_of(url: str) -> str:
+    """The bare host of a URL or a domain, lowercased, without `www.`."""
+    u = url.strip().lower()
+    u = re.sub(r"^[a-z][a-z0-9+.-]*://", "", u)
+    u = u.split("/")[0].split("?")[0].split("#")[0]
+    u = u.split("@")[-1].split(":")[0]
+    return u[4:] if u.startswith("www.") else u
+
+
+_SITE_LINE = re.compile(
+    r"^\s*(?:site|domain|website|site url|url)\s*:\s*(\S+)\s*$",
+    re.IGNORECASE | re.MULTILINE)
+
+
+def _site_from_draft(text: str) -> str:
+    m = _SITE_LINE.search(text)
+    return _host_of(m.group(1)) if m else ""
 
 
 def count_headings(text: str, level_pattern: str) -> list:
@@ -396,9 +447,12 @@ def main():
         sys.exit(0)
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     approver = ""
+    site = ""
     for a in sys.argv[1:]:
         if a.startswith("--approver"):
             approver = a.partition("=")[2].strip() or ""
+        elif a.startswith("--site"):
+            site = a.partition("=")[2].strip() or ""
     if len(args) != 3:
         print(__doc__)
         sys.exit(2)
@@ -443,7 +497,11 @@ def main():
         print(f"[SKIP] Word count: {wc} page words — no matching row for '{content_type}' found in profile's Content Standards table; add one or check manually")
 
     # Internal links
-    links = count_internal_links(draft)
+    # The client's own domain, so an absolute link to their site counts.
+    # Falls back to a Site:/Domain: line in the draft, then to counting only
+    # relative links. This used to look for "nrlawyers.com", hardcoded from
+    # the worked example, which scored every other client's draft at zero.
+    links = count_internal_links(draft, site)
     if standards:
         possible += WEIGHTS["links"]
         status = "OK" if links >= standards["min_links"] else "FAIL"

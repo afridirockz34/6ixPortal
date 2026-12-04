@@ -561,6 +561,10 @@ print("\n-- Scannability --")
 # That competitor document is a reference work for an agency audience. The
 # client-letter benchmark labels 3% of its paragraphs and is what the client
 # asked for. So an unlabelled document must now pass cleanly.
+# Twelve distinct paragraphs. This fixture used to be six sentences
+# repeated twice, which the repetition check now — correctly — fails. A
+# fixture that says the same thing twice cannot stand in for a clean
+# document.
 WALL = "# Phase 5\n\n" + "\n\n".join([
     "We'll rewrite the nine service pages in month one.",
     "The firm has one page about bail hearings today.",
@@ -568,7 +572,13 @@ WALL = "# Phase 5\n\n" + "\n\n".join([
     "We'll write six more, one for each stage of a bail hearing.",
     "They'll publish across months two and three.",
     "Each one answers a question somebody actually types into Google.",
-] * 2)
+    "The impaired driving page comes next, in month two.",
+    "Brampton and Oshawa get their own pages in month five.",
+    "We'll set the service area to every city the firm wants calls from.",
+    "The profile description names each offence the firm defends.",
+    "Reviews come in steadily once there's a process behind asking.",
+    "By month twelve the site should rank for the searches that pay.",
+])
 code, out = run(WALL)
 check("a document of unlabelled paragraphs passes — there is no floor now",
       "open with a scannable" not in out and "[FAIL] " not in out, out[-900:])
@@ -1192,6 +1202,76 @@ print("\n-- No pink --")
 code, out = run(plan(GOOD_ROWS) + "\nThe chart uses #FF6699 for the trend line.\n")
 check("pink in a client document fails",
       code == 1 and "Pink in a client document" in out, out[-700:])
+
+
+print("\n-- Our process stays out of their document --")
+# Asked for twice: "Don't add who and when the draft/copy will be reviewed."
+# The month-table rule already kept approvals out of a dated row, and that
+# was read as the whole rule — so this shipped in the Voice and Tone prose.
+for bad, label in [
+    ("Everything goes to Musab for approval before it's published.", "who approves it"),
+    ("We'll work to the two-day turnaround 6ix Developers set.", "our turnaround time"),
+    ("We'd ask for feedback within two to three days to keep the schedule on track.",
+     "scheduling the client's replies"),
+    ("Musab will approve every piece for compliance before it goes live.", "the named approver"),
+]:
+    code, out = run("# Phase 5\n\n" + bad + "\n\nWe'll rewrite the nine service "
+                    "pages in month one and publish the first of them in month two.\n")
+    check("  %s is kept out" % label,
+          code == 1 and "internal process" in out, out[-500:])
+
+code, out = run("# Phase 5\n\n"
+                "We'll rewrite the nine service pages in month one.\n\n"
+                "The impaired driving page publishes in month two.\n")
+check("  and prose with no process talk in it passes",
+      "internal process" not in out or "[OK] Our approval queue" in out, out[-500:])
+
+print("\n-- The same fact, twice --")
+# The complaint, on a real strategy: "the information is so repetitive".
+# Part of it was our own doing — engagement-plans.md and
+# document-assembly.md each prescribed a sentence carrying the same claim,
+# and both were obeyed, one after the other.
+REPEAT = """# Phase 5
+
+This plan covers twelve months. The content and every other deliverable below
+is spread across that year, and we keep optimizing what's already live for the
+whole of it.
+
+In the first 12 months, we'll publish and continuously optimize 48 pages and
+36 articles, alongside monthly reports and quarterly strategy reviews.
+
+The site is light on content today, so page count is the main lever we have.
+"""
+code, out = run(REPEAT)
+check("two paragraphs stating the engagement length is repetition",
+      code == 1 and "stated more than once" in out, out[-700:])
+check("  and both statements are quoted back",
+      "plan covers twelve months" in out and "In the first 12 months" in out, out[-700:])
+
+# Proximity decides. The benchmark mentions the term in two different
+# sections, pages apart — context for two different points, not padding.
+# Flagging that made the gate fail the document it is calibrated on.
+FAR = ("# Phase 5\n\nThis is a twelve-month plan and the work runs through all "
+       "of it.\n\n" + "\n\n".join(
+           "We'll build the %s page and the articles that support it." % c
+           for c in ["Brampton", "Oshawa", "Oakville", "Burlington", "Milton",
+                     "Newmarket", "Whitby", "Ajax"])
+       + "\n\nOver the 12-month period our plan includes four service pages.\n")
+code, out = run(FAR)
+check("  but the same fact in two distant sections is context, not repetition",
+      "stated more than once" not in out, out[-700:])
+
+# And the benchmark itself, which is the real guard.
+BENCH = REPO / ".claude/skills/seo-strategy-builder/assets/client-letter-benchmark.md"
+if BENCH.exists():
+    body = BENCH.read_text(encoding="utf-8").split("# \u25bc THE BENCHMARK BEGINS")[1] \
+                                            .split("# \u25b2 THE BENCHMARK ENDS")[0]
+    code, out = run("# Phase 2\n" + body, name="bench-rep.md")
+    check("  the benchmark is not flagged as repetitive",
+          "stated more than once" not in out,
+          "a gate that fails the house voice is the bug, not the document")
+    check("  nor as talking about our own process",
+          "internal process" not in out, out[-500:])
 
 print("\n-- The benchmark the voice is calibrated against --")
 # The highest-leverage file in the skill: the model copies the example it is

@@ -790,6 +790,38 @@ function six_questionnaire_client_slugs( $client_id ) {
 	return six_questionnaire_live_slugs( $client_id );
 }
 
+/**
+ * Every service whose questions the client should be able to answer.
+ *
+ * **Use this for anything that renders the form or validates it.** Both ends
+ * have to agree, and for a while they did not: the public page queried the
+ * live services directly while `six_submit_strategy_questionnaire()` used the
+ * frozen scope. When a client's services changed after the questionnaire was
+ * issued — adding Google Business Profile to an SEO engagement does it — the
+ * page rendered one set of questions and submit demanded another.
+ *
+ * A required question for a service that is in the frozen scope but not in
+ * the live one was then never drawn on the page, so it could never be
+ * answered, so submit refused for ever. The "Still to answer" link pointed at
+ * an anchor that did not exist and clicking it did nothing, which is how this
+ * reached a client as "it says one question needs an answer and I cannot find
+ * it" after forty minutes of typing.
+ *
+ * The union is the honest set: the scope we promised to ask about, plus
+ * anything they have started paying for since. Asking about a newly added
+ * service is right — that is the question the advisor would otherwise have to
+ * re-issue the whole form to get.
+ */
+function six_questionnaire_answerable_slugs( $client_id ) {
+	$slugs = array_merge(
+		six_questionnaire_client_slugs( $client_id ),
+		six_questionnaire_live_slugs( $client_id )
+	);
+	$slugs = array_values( array_unique( array_filter( array_map( 'sanitize_key', $slugs ) ) ) );
+	sort( $slugs );
+	return $slugs;
+}
+
 /** What they have active right now — the scope a fresh issue freezes. */
 function six_questionnaire_live_slugs( $client_id ) {
 	global $wpdb;
@@ -892,16 +924,25 @@ function six_submit_strategy_questionnaire( $client_id ) {
 		return array( 'ok' => false, 'error' => 'Unknown client', 'progress' => array(), 'outstanding' => array(), 'resubmitted' => false );
 	}
 
-	$slugs    = six_questionnaire_client_slugs( $client_id );
+	$slugs    = six_questionnaire_answerable_slugs( $client_id );
 	$progress = six_seo_questionnaire_progress( $client_id, $slugs, 'strategy' );
 
 	if ( ! empty( $progress['outstanding'] ) ) {
 		$n = count( $progress['outstanding'] );
+		// Name them. "One question still needs an answer" with no question
+		// attached is what a client stares at for forty minutes, and the
+		// list has always been right here in $progress. Three at most: past
+		// that the on-page list is the better place to read them.
+		$names = array();
+		foreach ( array_slice( $progress['outstanding'], 0, 3 ) as $o ) {
+			$names[] = '"' . trim( (string) ( $o['label'] ?? '' ) ) . '"';
+		}
+		$named = $names ? ' — ' . implode( ', ', $names ) . ( $n > 3 ? ', and ' . ( $n - 3 ) . ' more' : '' ) : '';
 		return array(
 			'ok'          => false,
-			'error'       => $n === 1
-				? 'One question still needs an answer before you can submit.'
-				: $n . ' questions still need answers before you can submit.',
+			'error'       => ( $n === 1
+				? 'One question still needs an answer before you can submit'
+				: $n . ' questions still need answers before you can submit' ) . $named . '.',
 			'progress'    => $progress,
 			'outstanding' => $progress['outstanding'],
 			'resubmitted' => false,

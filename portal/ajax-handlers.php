@@ -3299,7 +3299,7 @@ add_action( 'wp_ajax_six_save_questionnaire', function () {
     if ( ! is_array( $answers ) ) { wp_send_json_error( 'Nothing to save' ); }
 
     $result = six_seo_questionnaire_save( $client_id, $answers );
-    $slugs  = six_questionnaire_client_slugs( $client_id );
+    $slugs  = six_questionnaire_answerable_slugs( $client_id );
 
     wp_send_json_success( array(
         'saved'    => $result['saved'],
@@ -3379,7 +3379,7 @@ function six_save_questionnaire_public() {
     if ( ! is_array( $answers ) ) { wp_send_json_error( 'Nothing to save' ); }
 
     $result = six_seo_questionnaire_save( $client_id, $answers );
-    $slugs  = six_questionnaire_client_slugs( $client_id );
+    $slugs  = six_questionnaire_answerable_slugs( $client_id );
 
     wp_send_json_success( array(
         'saved'    => $result['saved'],
