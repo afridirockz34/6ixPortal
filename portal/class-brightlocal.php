@@ -90,6 +90,65 @@ class Six_BrightLocal {
 		return $body;
 	}
 
+	/* ── The paths, and how they were established ─────────────────────────
+	 *
+	 * READ THIS BEFORE CHANGING A PATH. The GMB metrics read nothing for
+	 * months because this file called `/local-search-grid/v1/reports/
+	 * latest-run?location-id=…`, which is not an endpoint. It returned 404
+	 * on every click and the advisor saw an empty panel.
+	 *
+	 * api.brightlocal.com answers unauthenticated requests in a way that
+	 * tells you whether a route exists at all, which is how these were
+	 * settled rather than guessed:
+	 *
+	 *     a real route     → 401 {"message":"Unauthorized."}
+	 *     a route that     → 404 {"error":{"code":404,"message":
+	 *     does not exist          "The requested resource was not found."}}
+	 *
+	 * So: `curl -o /dev/null -w '%{http_code}' https://api.brightlocal.com/<path>`
+	 * and a 401 means the path is right and only the key was missing.
+	 *
+	 * Confirmed real:
+	 *     /manage/v1/clients
+	 *     /manage/v1/locations
+	 *     /manage/v1/lsg/reports            (and /{report_id})
+	 *     /manage/v1/lsg/credits
+	 *     /manage/v1/rm/reports             (and /{report_id})
+	 *
+	 * Confirmed NOT real — do not reintroduce any of these:
+	 *     /local-search-grid/v1/...  (the whole namespace)
+	 *     /reputation-manager/v1/... (the whole namespace)
+	 *     /manage/v1/lsg/reports/{id}/runs  and every variant of it tried
+	 *
+	 * The per-keyword grid RUN — the one that carries grid_points and
+	 * summary.avg_rank — is served by BrightLocal's MCP server
+	 * (get_lsg_latest_run), and its REST path could not be established from
+	 * here. That is why the rank grid reaches the portal through a Claude
+	 * session calling record_entity_metrics, and not through this class.
+	 * seo-strategy-builder/references/local-and-gmb.md has that route.
+	 */
+
+	/** The Local Search Grid report covering a location, or array('error'=>…). */
+	public static function lsg_report_for_location( $location_id ) {
+		$res = self::get( '/manage/v1/lsg/reports', array( 'location-id' => (string) (int) $location_id ) );
+		if ( isset( $res['error'] ) ) return $res;
+		$items = $res['items'] ?? array();
+		return $items ? (array) $items[0] : array();
+	}
+
+	/** The Reputation Manager report covering a location, or array('error'=>…). */
+	public static function rm_report_for_location( $location_id ) {
+		$res = self::get( '/manage/v1/rm/reports', array( 'location-id' => (string) (int) $location_id ) );
+		if ( isset( $res['error'] ) ) return $res;
+		$items = $res['items'] ?? array();
+		return $items ? (array) $items[0] : array();
+	}
+
+	/** One Reputation Manager report in full — this is where rating and review count live. */
+	public static function rm_report( $report_id ) {
+		return self::get( '/manage/v1/rm/reports/' . (int) $report_id );
+	}
+
 	/**
 	 * Prove the saved key works, against the cheapest read there is: one page
 	 * of one client. A key that cannot list clients cannot do anything else

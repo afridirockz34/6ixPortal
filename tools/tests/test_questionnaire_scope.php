@@ -295,5 +295,38 @@ check( 'the refusal names the questions rather than counting them',
 	&& strpos( $data, 'and \' . ( $n - 3 ) . \' more\'' ) !== false,
 	'the list was always in $progress; it was just never shown' );
 
+// ── It has to be readable on the screen it is filled in on ───────────────
+//
+// It takes most people the better part of an hour, and it was a 720px
+// ribbon of 12-to-14px type however big the monitor was. The sizes were
+// inline on every element, so no stylesheet could scale them — which is the
+// only reason they are classes now.
+echo "\n── Size on a big screen ─────────────────────────────────────────────\n";
+
+check( 'there is one scale knob rather than forty inline sizes',
+	strpos( $page, '--qs:16px' ) !== false
+	&& strpos( $page, '@media(min-width:1500px){:root{--qs:18.5px}}' ) !== false );
+check( 'the column grows with the viewport',
+	strpos( $page, 'max-width:min(1040px,max(720px,62vw))' ) !== false,
+	'720px fixed is a ribbon on a 27-inch screen' );
+check( 'but stops before a line of body text is too long to track back from',
+	strpos( $page, '1040px' ) !== false );
+
+foreach ( array( 'q-label', 'q-help', 'q-inp', 'q-sec', 'q-field', 'q-lede' ) as $cls ) {
+	check( "the .$cls rule exists", strpos( $page, '.' . $cls . '{' ) !== false );
+}
+check( 'the question markup carries the classes',
+	strpos( $page, 'class="q-label"' ) !== false
+	&& strpos( $page, 'class="q-inp"' ) !== false
+	&& strpos( $page, 'class="q-help"' ) !== false );
+check( 'and the inline style string they replaced is gone',
+	strpos( $page, "\$style = 'width:100%;box-sizing:border-box;padding:11px 13px" ) === false );
+check( 'the sizes are in em of the knob, so one value moves all of them',
+	strpos( $page, '.q-label{display:block;font-size:.84em' ) !== false );
+check( 'the outstanding list rebuilt in JS uses the class, not a copy of it',
+	strpos( $page, "a.className='q-out-link'" ) !== false
+	&& strpos( $page, "a.style.cssText='font-size:12.5px" ) === false,
+	'an inline size there would not scale while the rows beside it did' );
+
 echo "\nPassed: $pass  Failed: $fail\n";
 exit( $fail ? 1 : 0 );

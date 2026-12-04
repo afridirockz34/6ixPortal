@@ -386,7 +386,16 @@ class Six_MCP_Server {
 					'properties' => array(
 						'client_id' => array( 'type' => 'integer', 'description' => 'The client id, from list_clients.' ),
 						'days'      => array( 'type' => 'integer', 'description' => 'How many days back, 1-480. Default 28.' ),
-						'limit'     => array( 'type' => 'integer', 'description' => 'How many queries, 1-100. Default 25.' ),
+						'limit'     => array( 'type' => 'integer', 'description' => 'How many queries, 1-1000. Default 25.' ),
+						'sort'      => array(
+							'type' => 'string',
+							'description' => 'clicks (default) or impressions. Search Console itself only ever '
+								. 'returns the top rows BY CLICKS, so asking for impressions makes this read deep '
+								. 'into the property and order the whole pool — which is the only way to find the '
+								. 'queries that rank with high impressions and almost no clicks, because those are '
+								. 'nowhere near the top by clicks. The reply says how many rows were scanned and '
+								. 'whether the pool was truncated.',
+						),
 					),
 					'required'   => array( 'client_id' ),
 				),
@@ -856,7 +865,8 @@ class Six_MCP_Server {
 
 			case 'get_search_console_queries':
 				return self::result( $id, self::tool_result(
-					self::gsc_queries( $client_id, (int) ( $args['days'] ?? 28 ), (int) ( $args['limit'] ?? 25 ) )
+					self::gsc_queries( $client_id, (int) ( $args['days'] ?? 28 ), (int) ( $args['limit'] ?? 25 ),
+						(string) ( $args['sort'] ?? 'clicks' ) )
 				) );
 
 			case 'get_pagespeed':
@@ -987,9 +997,10 @@ class Six_MCP_Server {
 		return $out;
 	}
 
-	protected static function gsc_queries( $client_id, $days, $limit ) {
+	protected static function gsc_queries( $client_id, $days, $limit, $sort = 'clicks' ) {
 		$days  = self::period( $days, 28, 480 );
-		$limit = self::period( $limit, 25, 100 );
+		$limit = self::period( $limit, 25, 1000 );
+		$sort  = $sort === 'impressions' ? 'impressions' : 'clicks';
 		$site  = trim( (string) get_user_meta( $client_id, 'six_gsc_site', true ) );
 		if ( ! $site || ! class_exists( 'Six_Analytics' ) ) {
 			return array(
@@ -999,23 +1010,43 @@ class Six_MCP_Server {
 					. 'only come from Ahrefs and must be labelled estimates.',
 			);
 		}
-		// Ask Google for the number actually wanted. Slicing a fixed 15 rows
-		// down to `limit` was the old behaviour and it capped every caller.
-		$r = Six_Analytics::gsc_summary( $site, $days, $limit );
+		// Ask Google for the number actually wanted, in the order asked for.
+		// Slicing a fixed 15 rows down to `limit` was the old behaviour and it
+		// capped every caller; a fixed 100 then capped them at 100.
+		$r = Six_Analytics::gsc_query_rows( $site, $days, $limit, $sort );
 		if ( isset( $r['error'] ) ) return array( 'error' => 'search_console_error', 'message' => $r['error'] );
 
-		$queries = array_slice( (array) ( $r['top_queries'] ?? array() ), 0, $limit );
+		// Site totals still come from the summary call, which asks with no
+		// dimensions. Reading them off the query rows would under-count:
+		// those are the top N queries, not the property.
+		$sum = Six_Analytics::gsc_summary( $site, $days, 1 );
+
+		$note = 'What Google actually served this site for, with impressions, clicks, CTR and average '
+			. 'position per query. Worth reading for three things nothing external can show: high impressions '
+			. 'with near-zero CTR (ranking but not earning the click), positions 11-20 (one page of effort from '
+			. 'real traffic), and queries that differ from what the client said they want to be found for.';
+		if ( $sort === 'impressions' ) {
+			$note .= ' Ordered by impressions, from ' . number_format( (int) $r['scanned'] ) . ' queries read. '
+				. 'Search Console has no sort of its own and only ever returns the top rows by clicks, so this '
+				. 'was paged deep and ordered here.';
+			if ( ! empty( $r['truncated'] ) ) {
+				$note .= ' That pool hit its ceiling, so queries below it were not seen — these are the highest '
+					. 'impressions among the ' . number_format( (int) $r['scanned'] ) . ' read, not necessarily '
+					. 'of the whole property.';
+			}
+		}
+
 		return array(
 			'client_id' => $client_id,
 			'site'      => $r['site'] ?? $site,
 			'period'    => $r['period'] ?? '',
-			'totals'    => $r['totals'] ?? array(),
-			'queries'   => $queries,
+			'totals'    => isset( $sum['error'] ) ? array() : ( $sum['totals'] ?? array() ),
+			'sorted_by' => $sort,
+			'scanned'   => (int) $r['scanned'],
+			'truncated' => (bool) $r['truncated'],
+			'queries'   => $r['rows'],
 			'measured'  => true,
-			'note'      => 'What Google actually served this site for, with impressions, clicks, CTR and average '
-				. 'position per query. Worth reading for three things nothing external can show: high impressions '
-				. 'with near-zero CTR (ranking but not earning the click), positions 11-20 (one page of effort from '
-				. 'real traffic), and queries that differ from what the client said they want to be found for.',
+			'note'      => $note,
 		);
 	}
 }

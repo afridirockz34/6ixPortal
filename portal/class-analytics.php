@@ -426,6 +426,98 @@ class Six_Analytics {
     }
 
     /**
+     * The query list, ordered the way the caller asked for.
+     *
+     * WHY THIS IS NOT A SORT ON gsc_summary'S ROWS.
+     *
+     * Search Console's API has no orderBy. It always returns the top
+     * `rowLimit` rows **by clicks** and nothing else. So taking the 100 rows
+     * it hands back and re-sorting them by impressions answers "of your 100
+     * best-clicking queries, which gets the most impressions" — which is a
+     * different question from the one asked, and systematically excludes the
+     * exact rows worth finding: a query with 40,000 impressions and two
+     * clicks is nowhere near the top 100 by clicks.
+     *
+     * So an impressions sort pages a deep pool first, then orders it here.
+     *
+     * @param string $sort 'clicks' (Google's own order) or 'impressions'.
+     * @return array{rows:array[],scanned:int,truncated:bool,sort:string}|array{error:string}
+     */
+    const GSC_PAGE     = 25000;   // Google's maximum rows per request
+    const GSC_POOL_MAX = 75000;   // three requests; past this it is a report, not a lookup
+
+    public static function gsc_query_rows( $site, $days = 28, $limit = 25, $sort = 'clicks' ) {
+        $res = self::resolve_gsc_site( $site );
+        if ( isset( $res['error'] ) ) return $res;
+        $site = $res['site'];
+
+        $token = self::token();
+        if ( is_array( $token ) ) return $token;
+
+        $sort  = $sort === 'impressions' ? 'impressions' : 'clicks';
+        $days  = max( 1, min( 480, intval( $days ) ) );
+        $limit = max( 1, min( 1000, intval( $limit ) ) );
+        $start = date( 'Y-m-d', strtotime( "-{$days} days" ) );
+        $end   = date( 'Y-m-d', strtotime( '-1 day' ) );
+        $url   = 'https://searchconsole.googleapis.com/webmasters/v3/sites/' . rawurlencode( $site ) . '/searchAnalytics/query';
+
+        // How deep to look. Ordering by clicks needs exactly what was asked
+        // for; ordering by impressions needs everything we can reasonably get.
+        $want = $sort === 'clicks' ? $limit : self::GSC_POOL_MAX;
+
+        $rows = array();
+        $truncated = false;
+        for ( $startRow = 0; count( $rows ) < $want; $startRow += self::GSC_PAGE ) {
+            $take = min( self::GSC_PAGE, $want - count( $rows ) );
+            $page = self::gsc_query( $url, $token, array(
+                'startDate' => $start, 'endDate' => $end,
+                'dimensions' => array( 'query' ),
+                'rowLimit'  => $take,
+                'startRow'  => $startRow,
+            ) );
+            // A failure on the first page is a failure. A failure on a later
+            // one leaves a partial pool, which is reported as partial rather
+            // than returned as if it were the whole thing.
+            if ( isset( $page['error'] ) ) {
+                if ( ! $rows ) return $page;
+                $truncated = true;
+                break;
+            }
+            $batch = (array) ( $page['rows'] ?? array() );
+            foreach ( $batch as $r ) {
+                $rows[] = array(
+                    'query'       => $r['keys'][0] ?? '',
+                    'clicks'      => intval( $r['clicks'] ?? 0 ),
+                    'impressions' => intval( $r['impressions'] ?? 0 ),
+                    'ctr'         => round( floatval( $r['ctr'] ?? 0 ) * 100, 1 ),
+                    'position'    => round( floatval( $r['position'] ?? 0 ), 1 ),
+                );
+            }
+            // Short page means Google has no more rows. That is the whole
+            // property, so the pool is complete however deep it got.
+            if ( count( $batch ) < $take ) break;
+        }
+
+        $scanned = count( $rows );
+        if ( $sort === 'impressions' ) {
+            usort( $rows, function ( $a, $b ) {
+                return $b['impressions'] <=> $a['impressions'];
+            } );
+            // Hitting the pool ceiling means there may be rows we never saw.
+            if ( $scanned >= self::GSC_POOL_MAX ) $truncated = true;
+        }
+
+        return array(
+            'rows'      => array_slice( $rows, 0, $limit ),
+            'scanned'   => $scanned,
+            'truncated' => $truncated,
+            'sort'      => $sort,
+            'site'      => $site,
+            'period'    => "{$start} to {$end}",
+        );
+    }
+
+    /**
      * Which Search Console properties can this service account actually see?
      *
      * The decisive diagnostic. A 403 from Search Console has three unrelated

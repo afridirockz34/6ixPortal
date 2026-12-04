@@ -39,7 +39,31 @@ class Six_Analytics {
 	public static $ga4, $gsc;
 	public static function ga4_summary( $p, $d = 30 ) { return self::$ga4; }
 	public static $gsc_rows_asked = null;
-	public static function gsc_summary( $s, $d = 28, $rows = 15 ) { self::$gsc_rows_asked = $rows; return self::$gsc; }
+	public static $gsc_sort_asked = null;
+	public static function gsc_summary( $s, $d = 28, $rows = 15 ) { return self::$gsc; }
+	/**
+	 * The paging/ordering read. Search Console has no orderBy and only ever
+	 * returns the top rows by clicks, so the real one pages a deep pool for
+	 * an impressions sort; this stub records what it was asked for and hands
+	 * back the fixture in the shape the real one returns.
+	 */
+	public static function gsc_query_rows( $s, $d = 28, $limit = 25, $sort = 'clicks' ) {
+		self::$gsc_rows_asked  = $limit;
+		self::$gsc_sort_asked  = $sort;
+		if ( isset( self::$gsc['error'] ) ) return self::$gsc;
+		$rows = (array) ( self::$gsc['top_queries'] ?? array() );
+		if ( $sort === 'impressions' ) {
+			usort( $rows, function ( $a, $b ) { return $b['impressions'] <=> $a['impressions']; } );
+		}
+		return array(
+			'rows'      => array_slice( $rows, 0, $limit ),
+			'scanned'   => count( $rows ),
+			'truncated' => false,
+			'sort'      => $sort,
+			'site'      => self::$gsc['site'] ?? $s,
+			'period'    => self::$gsc['period'] ?? '',
+		);
+	}
 	public static function pagespeed( $u, $s = 'mobile' ) { return array( 'url' => $u, 'score' => 71 ); }
 }
 class Six_Google_Ads {
@@ -209,6 +233,39 @@ check( 'and the maximum limit does too', Six_Analytics::$gsc_rows_asked === 100 
 $gq->invoke( null, 195, 28, 0 );
 check( 'an unset limit asks for the default rather than everything',
 	Six_Analytics::$gsc_rows_asked === 25, var_export( Six_Analytics::$gsc_rows_asked, true ) );
+$gq->invoke( null, 195, 28, 500 );
+check( 'and the cap is 1000 now, not 100',
+	Six_Analytics::$gsc_rows_asked === 500,
+	'100 queries is one screen of a property with thousands' );
+
+// ── Ordering by impressions ──────────────────────────────────────────────
+//
+// Search Console has no orderBy. It returns the top rows BY CLICKS and
+// nothing else, so re-sorting the rows it already handed back answers "of
+// your best-clicking queries, which gets the most impressions" — and
+// systematically excludes the rows worth finding. A query with 40,000
+// impressions and two clicks is nowhere near the top by clicks.
+Six_Analytics::$gsc_sort_asked = null;
+$q = $gq->invoke( null, 195, 28, 25, 'impressions' );
+check( 'the sort reaches the read rather than being applied after it',
+	Six_Analytics::$gsc_sort_asked === 'impressions',
+	'sorting the returned rows is a different question from the one asked' );
+check( 'and the reply says which order it is in', ( $q['sorted_by'] ?? '' ) === 'impressions' );
+check( 'it reports how deep it looked',
+	isset( $q['scanned'] ) && isset( $q['truncated'] ) );
+check( 'and the note explains why that was necessary',
+	stripos( $q['note'], 'only ever returns the top rows by clicks' ) !== false );
+
+$q = $gq->invoke( null, 195, 28, 25 );
+check( 'clicks is still the default', ( $q['sorted_by'] ?? '' ) === 'clicks'
+	&& Six_Analytics::$gsc_sort_asked === 'clicks' );
+check( 'and a clicks read does not carry the paging explanation',
+	stripos( $q['note'], 'paged deep' ) === false,
+	'Google already ordered it; saying we did is noise' );
+
+$q = $gq->invoke( null, 195, 28, 25, 'nonsense' );
+check( 'an unknown sort falls back to clicks rather than erroring',
+	( $q['sorted_by'] ?? '' ) === 'clicks' );
 
 unset( $GLOBALS['META']['six_gsc_site'] );
 $q = $gq->invoke( null, 195, 28, 25 );

@@ -183,8 +183,8 @@ Three columns, in this order:
 
 | Month | Writing | What we work on |
 |---|---|---|
-| 1 | 3 hub pages and content optimization | **SEO:** Write a title and a description for all 23 pages. Schema, address and phone correction. **GMB:** Fill in the services list and set the service area. Rewrite the description to cover every service and city. Start posting, 1 post this month. **Listings:** Begin building and correcting the business listings across the main directories. **New Content:** Brampton, Belleville and Owen Sound hub pages |
-| 2 | 1 service page, 3 sub-service pages, 8 articles | **SEO:** Rebuild the links between pages. Delete the two unfinished pages. Remove 8 duplicate blogs. **GMB:** 2 posts. **New Content:** The impaired driving page, and 3 Brampton sub-service pages |
+| 1 | 3 hub pages and content optimization | **SEO:** Write a title and a description for all 23 pages. Schema, address and phone correction. **GMB:** Fill in the services list and set the service area. Rewrite the description to cover every service and city. Start posting: 4 posts. **Listings:** Begin building and correcting the business listings across the main directories. **New Content:** Brampton, Belleville and Owen Sound hub pages |
+| 2 | 1 service page, 3 sub-service pages, 8 articles | **SEO:** Rebuild the links between pages. Delete the two unfinished pages. Remove 8 duplicate blogs. **GMB:** 4 posts. **New Content:** The impaired driving page, and 3 Brampton sub-service pages |
 
 **The column order is Month, Writing, What we work on.** Writing sits beside
 the month because the count of pages and articles is the thing a client
@@ -200,6 +200,22 @@ prose, not these.
 A plan whose first month is titles, schema and internal links reads as a
 month of invisible work. **GMB posting starts in month one**, because it is
 the one thing the client can open their phone and see.
+
+### The posting cadence is fixed by the plan, not picked per month
+
+| Plan | Cadence | What the cell says |
+|---|---|---|
+| Twelve months | **One post a week** | `**GMB:** 4 posts.` |
+| Six months | **One post a fortnight** | `**GMB:** 2 posts.` |
+
+Every month, month one included. Earlier drafts ramped it — one post in
+month one, two in month two — which reads as us warming up, and leaves the
+first month with the single thinnest visible deliverable in the plan. The
+cadence is what was sold; it starts when the engagement does.
+
+Use 4 and 2 rather than 4.3 and 2.2. A month with five Mondays gets five
+posts and nobody minds; a plan that says 4.3 posts is a plan written by a
+spreadsheet.
 
 The same principle sets the rest of month one: whatever the client named as
 their priority gets work against it in month one, even if the bulk of that

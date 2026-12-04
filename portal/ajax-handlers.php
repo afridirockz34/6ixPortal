@@ -1170,39 +1170,85 @@ add_action( 'wp_ajax_six_suggest_metrics', function() {
             $sources[] = 'No BrightLocal location is linked to this client, so their local rankings cannot be read. '
                        . 'Add it under Data Sources.';
         } else {
-            $run = Six_BrightLocal::get( '/local-search-grid/v1/reports/latest-run', array( 'location-id' => $bl_loc ) );
-            if ( ! empty( $run['error'] ) ) {
-                $sources[] = 'BrightLocal unavailable: ' . $run['error'];
+            /* Reviews and rating, live. This is the half BrightLocal's REST
+               API does report, and the panel showed none of it. */
+            $rm = Six_BrightLocal::rm_report_for_location( $bl_loc );
+            if ( ! empty( $rm['error'] ) ) {
+                $sources[] = 'BrightLocal reviews unavailable: ' . $rm['error'];
+            } elseif ( empty( $rm['report_id'] ) ) {
+                $sources[] = 'No BrightLocal Reputation Manager report exists for this location, '
+                           . 'so the review count and rating cannot be read. Create one in BrightLocal.';
             } else {
-                $sum = $run['summary'] ?? ( $run['data']['summary'] ?? array() );
-                $ran = $run['ran_at'] ?? ( $run['data']['ran_at'] ?? '' );
-                $when = $ran ? ' — grid run ' . gmdate( 'j M Y', strtotime( $ran ) ) : '';
+                $full = Six_BrightLocal::rm_report( (int) $rm['report_id'] );
+                if ( ! empty( $full['error'] ) ) {
+                    $sources[] = 'BrightLocal reviews unavailable: ' . $full['error'];
+                } else {
+                    $seen  = $full['last_update'] ?? ( $rm['last_update'] ?? '' );
+                    $when  = $seen ? ' — as at ' . gmdate( 'j M Y', strtotime( $seen ) ) : '';
+                    $rating = $full['rating'] ?? null;
+                    $count  = $full['reviews_count'] ?? null;
+                    if ( is_numeric( $rating ) ) {
+                        $live      = true;
+                        $sources[] = 'BrightLocal Reputation Manager' . $when;
+                        $rows[] = array(
+                            'key' => 'gmb_rating', 'label' => 'Review Rating',
+                            'unit' => 'stars, across the monitored directories',
+                            'previous' => '', 'current' => (string) round( (float) $rating, 1 ),
+                            'target' => '', 'source' => 'BrightLocal Reputation Manager' . $when,
+                        );
+                    }
+                    if ( is_numeric( $count ) ) {
+                        $live   = true;
+                        $rows[] = array(
+                            'key' => 'gmb_reviews', 'label' => 'Reviews',
+                            'unit' => 'reviews across the monitored directories',
+                            'previous' => '', 'current' => (string) (int) $count,
+                            'target' => '', 'source' => 'BrightLocal Reputation Manager' . $when,
+                        );
+                    }
+                }
+            }
 
-                if ( isset( $sum['avg_rank'] ) && is_numeric( $sum['avg_rank'] ) ) {
-                    $live      = true;
-                    $sources[] = 'BrightLocal local search grid' . $when;
-                    $rows[] = array(
-                        'key' => 'gmb_avg_rank', 'label' => 'Average Map Rank',
-                        'previous' => '', 'current' => (string) round( (float) $sum['avg_rank'], 1 ),
-                        'target' => '', 'source' => 'BrightLocal grid' . $when,
-                    );
-                }
-                // How much of the catchment sees them at all. Found and total
-                // are counts BrightLocal reports; neither is derived here.
-                $found = $sum['found_in'] ?? ( $sum['found'] ?? null );
-                $total = $sum['total_points'] ?? ( $sum['points'] ?? null );
-                if ( is_numeric( $found ) && is_numeric( $total ) && (int) $total > 0 ) {
-                    $live      = true;
-                    $rows[] = array(
-                        'key' => 'gmb_grid_coverage', 'label' => 'Map Coverage',
-                        'previous' => '', 'current' => (string) (int) round( ( (int) $found / (int) $total ) * 100 ),
-                        'target' => '', 'source' => 'BrightLocal grid: appears at ' . (int) $found . ' of ' . (int) $total . ' points' . $when,
-                    );
-                }
-                if ( ! $rows ) {
-                    $sources[] = 'BrightLocal answered, but this location has no finished grid run yet. '
-                               . 'Run one in BrightLocal, then read again.';
-                }
+            /* The rank grid. BrightLocal's REST API does not expose the per-
+               keyword run that carries summary.avg_rank — see the path notes
+               in class-brightlocal.php — so what the portal holds is what a
+               Claude session recorded through record_entity_metrics. Read
+               that, and where there is none, say which route is missing
+               rather than leaving the panel blank. */
+            $report = Six_BrightLocal::lsg_report_for_location( $bl_loc );
+            $kw_ct  = ( ! empty( $report['keywords'] ) && is_array( $report['keywords'] ) )
+                ? count( $report['keywords'] ) : 0;
+            if ( ! empty( $report['error'] ) ) {
+                $sources[] = 'BrightLocal rank grid unavailable: ' . $report['error'];
+            } elseif ( empty( $report['report_id'] ) ) {
+                $sources[] = 'No BrightLocal Local Search Grid report exists for this location, '
+                           . 'so there is nothing to read their map rankings from. Create one in BrightLocal.';
+            } else {
+                $sources[] = 'BrightLocal grid report ' . (int) $report['report_id']
+                           . ( $kw_ct ? ', ' . $kw_ct . ' keyword' . ( $kw_ct === 1 ? '' : 's' ) : '' )
+                           . ( ! empty( $report['grid_size'] ) ? ', ' . $report['grid_size'] . ' grid' : '' ) . '.';
+            }
+
+            $grid = class_exists( 'Six_Tracking' )
+                ? Six_Tracking::latest_entities( $client_id, 'keyword', 'google-business', 25 )
+                : array();
+            $ranked = array_values( array_filter( $grid, function ( $g ) { return $g['position'] !== null; } ) );
+            if ( $ranked ) {
+                $live  = true;
+                $avg   = array_sum( array_column( $ranked, 'position' ) ) / count( $ranked );
+                $taken = $ranked[0]['date'] ? ' — recorded ' . gmdate( 'j M Y', strtotime( $ranked[0]['date'] ) ) : '';
+                $rows[] = array(
+                    'key' => 'gmb_avg_rank', 'label' => 'Average Map Rank',
+                    'unit' => 'across ' . count( $ranked ) . ' tracked phrase' . ( count( $ranked ) === 1 ? '' : 's' ),
+                    'previous' => '', 'current' => (string) round( $avg, 1 ),
+                    'target' => '',
+                    'source' => 'Rank grid recorded in the portal' . $taken
+                              . ' — BrightLocal\'s own average per phrase, not recomputed from the points.',
+                );
+            } elseif ( ! empty( $report['report_id'] ) ) {
+                $sources[] = 'No grid readings are stored for this client yet. A Claude session reads the grid '
+                           . 'from BrightLocal and writes it in with record_entity_metrics; the REST API does not '
+                           . 'serve the per-keyword run.';
             }
         }
 

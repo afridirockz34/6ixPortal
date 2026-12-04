@@ -330,6 +330,58 @@ class Six_Tracking {
 	 *
 	 * This is what answers "where did this page rank before we rewrote it".
 	 */
+	/**
+	 * The newest reading for each entity of a type — one row per entity.
+	 *
+	 * entity_history answers "how has this one page moved"; this answers
+	 * "what do we currently hold". The advisor's Pull Metrics needs the
+	 * second: a client's local rank grid reaches the portal through a Claude
+	 * session calling record_entity_metrics, not through the BrightLocal
+	 * REST API (class-brightlocal.php says why), so reading what is stored
+	 * is the only way that panel can show a map rank at all.
+	 *
+	 * @return array[] entity, captured_on, position, clicks, impressions, ctr, source
+	 */
+	public static function latest_entities( $client_id, $entity_type = 'keyword', $service_slug = '', $limit = 25 ) {
+		global $wpdb;
+		$tbl = self::entity_table();
+		if ( function_exists( 'six_table_exists' ) && ! six_table_exists( $tbl ) ) return array();
+
+		$where = array(
+			$wpdb->prepare( 'client_id=%d', (int) $client_id ),
+			$wpdb->prepare( 'entity_type=%s', sanitize_key( $entity_type ) ),
+		);
+		if ( $service_slug ) $where[] = $wpdb->prepare( 'service_slug=%s', sanitize_key( $service_slug ) );
+		$w = implode( ' AND ', $where );
+
+		// The newest capture per entity. A plain ORDER BY ... LIMIT would
+		// return several days of the same keyword and call them several
+		// keywords, which is how a panel ends up showing the same rank three
+		// times under three dates.
+		$rows = $wpdb->get_results(
+			"SELECT e.entity, e.captured_on, e.position, e.clicks, e.impressions, e.ctr, e.source
+			   FROM {$tbl} e
+			   JOIN ( SELECT entity_hash, MAX(captured_on) AS d FROM {$tbl}
+			           WHERE {$w} GROUP BY entity_hash ) m
+			     ON m.entity_hash = e.entity_hash AND m.d = e.captured_on
+			  WHERE {$w}
+			  ORDER BY e.captured_on DESC, e.entity ASC
+			  LIMIT " . max( 1, min( 200, (int) $limit ) )
+		);
+
+		return array_map( function ( $r ) {
+			return array(
+				'entity'      => $r->entity,
+				'date'        => $r->captured_on,
+				'position'    => $r->position === null ? null : (float) $r->position,
+				'clicks'      => $r->clicks === null ? null : (int) $r->clicks,
+				'impressions' => $r->impressions === null ? null : (int) $r->impressions,
+				'ctr'         => $r->ctr === null ? null : (float) $r->ctr,
+				'source'      => $r->source,
+			);
+		}, (array) $rows );
+	}
+
 	public static function entity_history( $client_id, $entity, $entity_type = 'page', $limit = 180 ) {
 		global $wpdb;
 		$tbl = self::entity_table();

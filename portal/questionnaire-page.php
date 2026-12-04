@@ -79,17 +79,17 @@ function six_render_questionnaire_page( $client_id ) {
 
 	six_questionnaire_page_shell( 'SEO Strategy Questionnaire', function () use ( $schema, $answers, $progress, $client_id, $nonce, $biz ) {
 		?>
-		<p style="font-size:14.5px;color:#3D4757;line-height:1.7;margin:0 0 6px">
+		<p class="q-lede">
 			<?php echo $biz ? 'For <strong>' . esc_html( $biz ) . '</strong>. ' : ''; ?>Everything we need to build your SEO strategy.
 		</p>
-		<p style="font-size:13.5px;color:#627080;line-height:1.7;margin:0 0 26px">
+		<p class="q-sub">
 			It saves as you type, so you can close this and come back to the same link. Anything you'd rather talk through, leave blank and we'll cover it on the call.
 		</p>
 
-		<div style="background:#F1F3F8;border-radius:12px;padding:16px 18px;margin-bottom:28px">
+		<div class="q-progress">
 			<div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:9px">
-				<span style="font-size:13px;color:#3D4757" id="q-status"><?php echo intval( $progress['done'] ); ?> of <?php echo intval( $progress['total'] ); ?> answered</span>
-				<span style="font-size:18px;font-weight:800;color:#101826" id="q-pct"><?php echo intval( $progress['percent'] ); ?>%</span>
+				<span class="q-count" id="q-status"><?php echo intval( $progress['done'] ); ?> of <?php echo intval( $progress['total'] ); ?> answered</span>
+				<span class="q-pct" id="q-pct"><?php echo intval( $progress['percent'] ); ?>%</span>
 			</div>
 			<div style="height:7px;border-radius:5px;background:#E4E8F0;overflow:hidden">
 				<div id="q-bar" style="height:100%;width:<?php echo intval( $progress['percent'] ); ?>%;border-radius:5px;background:linear-gradient(90deg,#FF6699,#6ACAFD);transition:width .5s"></div>
@@ -103,17 +103,17 @@ function six_render_questionnaire_page( $client_id ) {
 			$out_n    = count( (array) $progress['outstanding'] );
 			$out_show = six_questionnaire_outstanding_shown( $out_n ); ?>
 			<div id="q-outstanding" data-max="<?php echo (int) SIX_Q_OUTSTANDING_MAX; ?>" style="margin-top:14px;<?php echo $out_show ? '' : 'display:none'; ?>">
-				<div style="font-size:12.5px;font-weight:700;color:#101826;margin-bottom:6px" id="q-outstanding-head">Still to answer<?php echo $out_show ? ' (' . $out_n . ')' : ''; ?></div>
+				<div class="q-out-head" id="q-outstanding-head">Still to answer<?php echo $out_show ? ' (' . $out_n . ')' : ''; ?></div>
 				<div id="q-outstanding-list" style="display:flex;flex-direction:column;gap:4px">
 					<?php foreach ( (array) $progress['outstanding'] as $o ) : ?>
-					<a href="#q_<?php echo esc_attr( $o['key'] ); ?>" data-jump="<?php echo esc_attr( $o['key'] ); ?>" style="font-size:12.5px;color:#3D4757;text-decoration:none;display:flex;gap:6px">
+					<a class="q-out-link" href="#q_<?php echo esc_attr( $o['key'] ); ?>" data-jump="<?php echo esc_attr( $o['key'] ); ?>">
 						<span style="color:#627080"><?php echo esc_html( $o['section'] ); ?> —</span>
 						<span style="text-decoration:underline;text-underline-offset:2px"><?php echo esc_html( $o['label'] ); ?></span>
 					</a>
 					<?php endforeach; ?>
 				</div>
 			</div>
-			<div id="q-submitted-note" style="margin-top:12px;font-size:12.5px;color:#1B9E52;<?php echo six_strategy_questionnaire_submitted( $client_id ) ? '' : 'display:none'; ?>">Submitted — your advisor has it. You can still change an answer here.</div>
+			<div class="q-submitted" id="q-submitted-note" style="<?php echo six_strategy_questionnaire_submitted( $client_id ) ? '' : 'display:none'; ?>">Submitted — your advisor has it. You can still change an answer here.</div>
 		</div>
 
 		<form id="six-questionnaire">
@@ -124,26 +124,25 @@ function six_render_questionnaire_page( $client_id ) {
 				return empty( $answers[ $f['key'] ]['from_onboarding'] ) || empty( $answers[ $f['key'] ]['answered'] );
 			} );
 			if ( ! $visible ) continue; ?>
-			<h2 style="font-size:17px;font-weight:800;color:#101826;margin:34px 0 4px"><?php echo esc_html( $section['title'] ); ?></h2>
+			<h2 class="q-sec"><?php echo esc_html( $section['title'] ); ?></h2>
 			<?php if ( ! empty( $section['intro'] ) ) : ?>
-			<p style="font-size:13px;color:#627080;line-height:1.6;margin:0 0 18px"><?php echo esc_html( $section['intro'] ); ?></p>
+			<p class="q-sec-intro"><?php echo esc_html( $section['intro'] ); ?></p>
 			<?php endif; ?>
 
 			<?php foreach ( $visible as $f ) :
 				$ans = $answers[ $f['key'] ] ?? array( 'value' => '' );
 				$val = $ans['value'];
 				$fid = 'q_' . esc_attr( $f['key'] ); ?>
-			<div style="margin-bottom:22px">
-				<label for="<?php echo $fid; ?>" style="display:block;font-size:13.5px;font-weight:600;color:#101826;margin-bottom:5px">
+			<div class="q-field">
+				<label class="q-label" for="<?php echo $fid; ?>">
 					<?php echo esc_html( $f['label'] ); ?>
-					<?php if ( ! empty( $f['optional'] ) ) : ?><span style="font-weight:400;font-size:11.5px;color:#627080">optional</span><?php endif; ?>
+					<?php if ( ! empty( $f['optional'] ) ) : ?><span class="q-optional">optional</span><?php endif; ?>
 				</label>
 				<?php if ( ! empty( $f['help'] ) ) : ?>
-				<div style="font-size:12px;color:#627080;line-height:1.5;margin-bottom:7px"><?php echo esc_html( $f['help'] ); ?></div>
+				<div class="q-help"><?php echo esc_html( $f['help'] ); ?></div>
 				<?php endif; ?>
-				<?php $style = 'width:100%;box-sizing:border-box;padding:11px 13px;font:inherit;font-size:14px;color:#101826;background:#fff;border:1.5px solid #d7dce4;border-radius:8px'; ?>
 				<?php if ( ( $f['type'] ?? 'text' ) === 'textarea' ) : ?>
-				<textarea id="<?php echo $fid; ?>" data-q="<?php echo esc_attr( $f['key'] ); ?>" rows="3" style="<?php echo $style; ?>;resize:vertical" placeholder="<?php echo esc_attr( $f['placeholder'] ?? '' ); ?>"><?php echo esc_textarea( $val ); ?></textarea>
+				<textarea class="q-inp" id="<?php echo $fid; ?>" data-q="<?php echo esc_attr( $f['key'] ); ?>" rows="3" placeholder="<?php echo esc_attr( $f['placeholder'] ?? '' ); ?>"><?php echo esc_textarea( $val ); ?></textarea>
 				<?php elseif ( ( $f['type'] ?? '' ) === 'select' ) : ?>
 				<?php
 				/* A saved answer that is no longer one of the options still
@@ -159,24 +158,24 @@ function six_render_questionnaire_page( $client_id ) {
 				$opts = array_values( (array) $f['options'] );
 				if ( $val !== '' && ! in_array( $val, $opts, true ) ) $opts[] = $val;
 				?>
-				<select id="<?php echo $fid; ?>" data-q="<?php echo esc_attr( $f['key'] ); ?>" style="<?php echo $style; ?>">
+				<select class="q-inp" id="<?php echo $fid; ?>" data-q="<?php echo esc_attr( $f['key'] ); ?>">
 					<option value="">Choose one…</option>
 					<?php foreach ( $opts as $opt ) : ?>
 					<option value="<?php echo esc_attr( $opt ); ?>" <?php selected( $val, $opt ); ?>><?php echo esc_html( $opt ); ?></option>
 					<?php endforeach; ?>
 				</select>
 				<?php else : ?>
-				<input id="<?php echo $fid; ?>" data-q="<?php echo esc_attr( $f['key'] ); ?>" type="text" value="<?php echo esc_attr( $val ); ?>" placeholder="<?php echo esc_attr( $f['placeholder'] ?? '' ); ?>" style="<?php echo $style; ?>">
+				<input class="q-inp" id="<?php echo $fid; ?>" data-q="<?php echo esc_attr( $f['key'] ); ?>" type="text" value="<?php echo esc_attr( $val ); ?>" placeholder="<?php echo esc_attr( $f['placeholder'] ?? '' ); ?>">
 				<?php endif; ?>
 			</div>
 			<?php endforeach; ?>
 		<?php endforeach; ?>
 		</form>
 
-		<div style="position:sticky;bottom:0;background:#fff;border-top:1px solid #E4E8F0;padding:14px 0;margin-top:30px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
-			<button id="q-submit" style="background:#FF6699;color:#fff;border:0;font:inherit;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;cursor:pointer"><?php echo six_strategy_questionnaire_submitted( $client_id ) ? 'Submit changes' : 'Submit questionnaire'; ?></button>
-			<button id="q-save" style="background:#fff;color:#3D4757;border:1.5px solid #d7dce4;font:inherit;font-weight:600;font-size:14px;padding:11px 20px;border-radius:8px;cursor:pointer">Save and finish later</button>
-			<span id="q-msg" style="font-size:13px;color:#1B9E52"></span>
+		<div class="q-actions">
+			<button class="q-btn q-btn-go" id="q-submit"><?php echo six_strategy_questionnaire_submitted( $client_id ) ? 'Submit changes' : 'Submit questionnaire'; ?></button>
+			<button class="q-btn q-btn-later" id="q-save">Save and finish later</button>
+			<span class="q-msg" id="q-msg"></span>
 		</div>
 
 		<script>
@@ -238,7 +237,10 @@ function six_render_questionnaire_page( $client_id ) {
 		    items.forEach(function(o){
 		      var a=document.createElement('a');
 		      a.href='#q_'+o.key; a.setAttribute('data-jump',o.key);
-		      a.style.cssText='font-size:12.5px;color:#3D4757;text-decoration:none;display:flex;gap:6px';
+		      // The class, not a copy of its rules: this list is rebuilt on
+		      // every save, and an inline font-size here would not scale with
+		      // the page while the server-rendered rows beside it did.
+		      a.className='q-out-link';
 		      var s=document.createElement('span'); s.style.color='#627080'; s.textContent=o.section+' —';
 		      var l=document.createElement('span'); l.style.cssText='text-decoration:underline;text-underline-offset:2px'; l.textContent=o.label;
 		      a.appendChild(s); a.appendChild(l); outList.appendChild(a);
@@ -333,13 +335,53 @@ function six_questionnaire_page_shell( $title, $body ) {
 <meta name="robots" content="noindex, nofollow">
 <title><?php echo esc_html( $title ); ?> — 6ix Developers</title>
 <style>
+/* The questionnaire takes most people the better part of an hour, and it
+   was a 720px ribbon of 12-to-14px type however big the screen was. The
+   sizes used to be inline on every element, so no stylesheet could scale
+   them; they are classes now for that reason alone.
+   --qs is the one scale knob: everything below is in em of it. */
+:root{--qs:16px}
+@media(min-width:1100px){:root{--qs:17px}}
+@media(min-width:1500px){:root{--qs:18.5px}}
+@media(min-width:1900px){:root{--qs:20px}}
 *{box-sizing:border-box}
-body{margin:0;background:#F1F3F8;color:#101826;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;line-height:1.5}
-.wrap{max-width:720px;margin:0 auto;padding:40px 20px 60px}
-.card{background:#fff;border-radius:16px;padding:36px 34px;box-shadow:0 1px 4px rgba(15,25,35,.06),0 8px 30px rgba(15,25,35,.05)}
-h1{font-size:25px;font-weight:800;letter-spacing:-.02em;margin:0 0 14px}
+body{margin:0;background:#F1F3F8;color:#101826;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;
+  line-height:1.5;font-size:var(--qs)}
+/* A measure that grows with the screen but stops before a line of body text
+   gets too long to track back from. */
+.wrap{width:100%;max-width:min(1040px,max(720px,62vw));margin:0 auto;padding:40px 20px 60px}
+.card{background:#fff;border-radius:16px;padding:2.25em 2.1em;box-shadow:0 1px 4px rgba(15,25,35,.06),0 8px 30px rgba(15,25,35,.05)}
+h1{font-size:1.56em;font-weight:800;letter-spacing:-.02em;margin:0 0 .56em}
 input:focus,textarea:focus,select:focus{outline:none;border-color:#FF6699;box-shadow:0 0 0 4px rgba(255,102,153,.12)}
-@media(max-width:600px){.card{padding:26px 20px;border-radius:12px}.wrap{padding:22px 14px 50px}h1{font-size:21px}}
+
+.q-lede{font-size:.91em;color:#3D4757;line-height:1.7;margin:0 0 .4em}
+.q-sub{font-size:.84em;color:#627080;line-height:1.7;margin:0 0 1.6em}
+
+.q-progress{background:#F1F3F8;border-radius:12px;padding:1em 1.12em;margin-bottom:1.75em}
+.q-count{font-size:.81em;color:#3D4757}
+.q-pct{font-size:1.12em;font-weight:800;color:#101826}
+.q-out-head{font-size:.78em;font-weight:700;color:#101826;margin-bottom:.38em}
+.q-out-link{font-size:.78em;color:#3D4757;text-decoration:none;display:flex;gap:6px}
+.q-submitted{margin-top:.75em;font-size:.78em;color:#1B9E52}
+
+.q-sec{font-size:1.06em;font-weight:800;color:#101826;margin:2.1em 0 .25em}
+.q-sec-intro{font-size:.81em;color:#627080;line-height:1.6;margin:0 0 1.12em}
+.q-field{margin-bottom:1.38em}
+.q-label{display:block;font-size:.84em;font-weight:600;color:#101826;margin-bottom:.31em}
+.q-optional{font-weight:400;font-size:.72em;color:#627080}
+.q-help{font-size:.75em;color:#627080;line-height:1.5;margin-bottom:.44em}
+.q-inp{width:100%;box-sizing:border-box;padding:.69em .81em;font:inherit;font-size:.875em;color:#101826;
+  background:#fff;border:1.5px solid #d7dce4;border-radius:8px}
+textarea.q-inp{resize:vertical}
+
+.q-actions{position:sticky;bottom:0;background:#fff;border-top:1px solid #E4E8F0;padding:.88em 0;margin-top:1.88em;
+  display:flex;align-items:center;gap:.88em;flex-wrap:wrap}
+.q-btn{font:inherit;font-size:.875em;border-radius:8px;cursor:pointer}
+.q-btn-go{background:#FF6699;color:#fff;border:0;font-weight:700;padding:.75em 1.5em}
+.q-btn-later{background:#fff;color:#3D4757;border:1.5px solid #d7dce4;font-weight:600;padding:.69em 1.25em}
+.q-msg{font-size:.81em;color:#1B9E52}
+
+@media(max-width:600px){.card{padding:1.63em 1.25em;border-radius:12px}.wrap{padding:22px 14px 50px}h1{font-size:1.31em}}
 </style>
 </head>
 <body>
