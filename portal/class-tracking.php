@@ -233,6 +233,42 @@ class Six_Tracking {
 		return $out;
 	}
 
+	/**
+	 * The individual changes behind each row of the proof table.
+	 *
+	 * The customer's reaction to the proof table was that it has "very little
+	 * information": six numbers and a bar say we changed 844 title tags, and
+	 * nothing on the page says what any one of them now reads. The counts are
+	 * the summary; this is what sits underneath each of them when the row is
+	 * opened.
+	 *
+	 * One query per category rather than one query with a global limit. A
+	 * single `ORDER BY performed_at DESC LIMIT 200` over the whole log would
+	 * fill up with whichever category happens to have been worked on most
+	 * recently and return nothing at all for the others — and a category that
+	 * silently expands to empty is worse than one that does not expand.
+	 *
+	 * @param string[] $categories The categories to fetch, from proof().
+	 * @return array<string,array[]> category => newest work rows
+	 */
+	public static function proof_detail( $client_id, array $categories, $service_slug = '', $per_category = 6 ) {
+		$out = array();
+		$per_category = max( 1, min( 25, (int) $per_category ) );
+		// Bounded on purpose. A client with forty categories would otherwise
+		// cost forty queries to draw one panel.
+		foreach ( array_slice( $categories, 0, 20 ) as $cat ) {
+			$cat = (string) $cat;
+			if ( $cat === '' ) continue;
+			$rows = self::work_log( $client_id, array(
+				'service_slug' => $service_slug,
+				'category'     => $cat,
+				'limit'        => $per_category,
+			) );
+			if ( $rows ) $out[ $cat ] = $rows;
+		}
+		return $out;
+	}
+
 	// ── Per-entity metrics ────────────────────────────────────────────────
 
 	/**

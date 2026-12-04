@@ -1672,10 +1672,95 @@ $chart_json = json_encode(array(
    client whose advisor has not entered metrics yet still has work logged
    against them, and that work is the part they asked to see. */
 $proof_rows = class_exists('Six_Tracking') ? Six_Tracking::proof($user_id, $svc_slug) : array();
-$recent_work = ($proof_rows && class_exists('Six_Tracking'))
-    ? Six_Tracking::work_log($user_id, array('service_slug'=>$svc_slug,'status'=>'deployed','limit'=>5))
+/* The individual changes behind each category, so a row opens onto the real
+   before and after rather than onto a second count. Replaces the single
+   "see the last 5 changes" fold at the bottom, which showed the five newest
+   changes across every category and so could not answer "what did you
+   actually do to my title tags". */
+$proof_detail = ($proof_rows && class_exists('Six_Tracking'))
+    ? Six_Tracking::proof_detail($user_id, array_column($proof_rows,'category'), $svc_slug)
     : array();
+
+/* One renderer, used by both proof panels — the one under Reporting and the
+   standalone one a client sees before their advisor has entered any metrics.
+   They had drifted into two slightly different tables. */
+$six_proof_table = function( array $rows, array $detail, $accent ) {
+    foreach ( $rows as $pr ) :
+        $pct  = (int) round( $pr['completion'] * 100 );
+        $col  = $pct >= 90 ? 'var(--success)' : ( $pct >= 50 ? $accent : 'var(--warning)' );
+        $logs = $detail[ $pr['category'] ] ?? array();
+        $tag  = $logs ? 'details' : 'div';
+        $head = $logs ? 'summary' : 'div';
+        ?>
+        <<?php echo $tag; ?> class="six-proof-row" style="border-top:1px solid rgba(255,255,255,0.03)">
+        <<?php echo $head; ?> class="six-proof-head" style="display:flex;align-items:center;gap:14px;padding:9px 20px<?php echo $logs ? ';cursor:pointer' : ''; ?>">
+            <div style="width:170px;flex-shrink:0;font-size:12px;color:var(--text2)"><?php echo esc_html( $pr['category'] ); ?></div>
+            <div style="width:84px;flex-shrink:0;font-size:11px;color:var(--text3);font-variant-numeric:tabular-nums"><?php echo number_format( $pr['deployed'] ); ?> live</div>
+            <div style="width:84px;flex-shrink:0;font-size:11px;color:var(--text3);font-variant-numeric:tabular-nums"><?php echo $pr['pending'] ? number_format( $pr['pending'] ) . ' pending' : '—'; ?></div>
+            <div style="flex:1;min-width:60px;height:5px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden">
+                <div style="height:100%;width:<?php echo $pct; ?>%;background:<?php echo $col; ?>;border-radius:3px"></div>
+            </div>
+            <div style="width:40px;text-align:right;font-size:11px;font-weight:700;color:<?php echo $col; ?>"><?php echo $pct; ?>%</div>
+            <div style="width:116px;text-align:right;font-size:10.5px;color:var(--text3);white-space:nowrap">
+                <?php if ( $logs ) : ?>
+                    <span class="six-proof-caret" aria-hidden="true">▸</span> <?php echo count( $logs ) === 1 ? 'the change' : 'the changes'; ?>
+                <?php elseif ( ! empty( $pr['last_at'] ) ) : ?>
+                    last <?php echo esc_html( date_i18n( 'j M', strtotime( $pr['last_at'] ) ) ); ?>
+                <?php endif; ?>
+            </div>
+        </<?php echo $head; ?>>
+        <?php if ( $logs ) : ?>
+        <div style="padding:4px 20px 14px 20px;background:rgba(255,255,255,0.015)">
+            <?php foreach ( $logs as $w ) : ?>
+            <div style="margin-top:10px;padding-left:10px;border-left:2px solid <?php echo $accent; ?>40">
+                <div style="font-size:12px;color:var(--text1)"><?php echo esc_html( $w['title'] ); ?></div>
+                <div style="font-size:10.5px;color:var(--text3);margin-top:1px">
+                    <?php echo esc_html( date_i18n( 'j M Y', strtotime( $w['performed_at'] ) ) ); ?>
+                    <?php if ( $w['entity'] ) : ?> &middot; <?php echo esc_html( $w['entity'] ); ?><?php endif; ?>
+                    <?php if ( $w['status'] !== 'deployed' ) : ?> &middot; <?php echo esc_html( $w['status'] ); ?><?php endif; ?>
+                </div>
+                <?php /* The before and the after, which is the whole reason a
+                         row expands. A change with neither recorded still
+                         shows its title and date rather than being hidden. */
+                if ( $w['before'] !== '' || $w['after'] !== '' ) : ?>
+                <div style="font-size:11px;margin-top:5px;font-family:monospace;line-height:1.5;word-break:break-word">
+                    <?php if ( $w['before'] !== '' ) : ?><div style="color:var(--danger);opacity:.8">&minus; <?php echo esc_html( $w['before'] ); ?></div><?php endif; ?>
+                    <?php if ( $w['after'] !== '' ) : ?><div style="color:var(--success)">+ <?php echo esc_html( $w['after'] ); ?></div><?php endif; ?>
+                </div>
+                <?php endif; ?>
+                <?php if ( $w['detail'] ) : ?>
+                <div style="font-size:10.5px;color:var(--text3);margin-top:4px"><?php echo esc_html( $w['detail'] ); ?></div>
+                <?php endif; ?>
+            </div>
+            <?php endforeach; ?>
+            <?php if ( count( $logs ) < (int) $pr['found'] ) : ?>
+            <div style="font-size:10.5px;color:var(--text3);margin-top:10px;padding-left:12px">
+                The <?php echo count( $logs ); ?> most recent of <?php echo number_format( $pr['found'] ); ?>.
+            </div>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
+        </<?php echo $tag; ?>>
+        <?php
+    endforeach;
+};
 ?>
+<style>
+/* A details row has to lay out like the table row it replaced: the default
+   marker forces list-item display and pushes every column 16px right. */
+.six-proof-row > summary{list-style:none}
+.six-proof-row > summary::-webkit-details-marker{display:none}
+.six-proof-row > summary::marker{content:""}
+.six-proof-row > summary:hover{background:rgba(255,255,255,0.025)}
+.six-proof-caret{display:inline-block;transition:transform .12s ease}
+.six-proof-row[open] > summary .six-proof-caret{transform:rotate(90deg)}
+.six-plan-month > summary{list-style:none}
+.six-plan-month > summary::-webkit-details-marker{display:none}
+.six-plan-month > summary::marker{content:""}
+.six-plan-month > summary:hover{background:rgba(255,255,255,0.03)}
+.six-plan-caret{display:inline-block;transition:transform .12s ease}
+.six-plan-month[open] > summary .six-plan-caret{transform:rotate(90deg)}
+</style>
 <?php
 /* Rendered here, shown under Reporting — the client's tasks belong beside
    the record of what has been done, not stacked below the graphs where the
@@ -1718,6 +1803,18 @@ if ( $plan_rows ):
         return strcasecmp($x,$y);
     });
     $plan_uid = 'plan-'.substr(md5($svc_slug),0,6);
+    /* The plan's length, from the whole plan rather than from whichever
+       category pane is being drawn. Taken per pane it would read "Month 3
+       of 9" on a tab whose last task happens to fall in month 9, which is
+       the same class of bug as a month heading above an empty list.
+       Derived rather than fixed at 12 because a six-month engagement has a
+       six-month plan — see seo-strategy-builder/references/engagement-plans.md. */
+    $plan_last = 0;
+    foreach($plan_rows as $pl){ $plan_last = max($plan_last, (int)$pl['month_no']); }
+    /* Rounded up to the term that was sold, not to the last month that
+       happens to carry a task: a twelve-month plan whose month 12 is light
+       should still read "of 12". */
+    $plan_total_months = $plan_last <= 6 ? 6 : ($plan_last <= 12 ? 12 : $plan_last);
 ?>
 <div style="background:var(--dark2);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:20px">
     <div style="padding:14px 20px;border-bottom:1px solid rgba(255,255,255,0.05)">
@@ -1744,8 +1841,28 @@ if ( $plan_rows ):
         $by_month = array();
         foreach($rows as $pl){ $by_month[(int)$pl['month_no']][] = $pl; }
         ksort($by_month);
-        foreach($by_month as $pm => $pms): ?>
-        <div style="padding:9px 20px;border-top:1px solid rgba(255,255,255,0.05);background:var(--dark3);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--text3)">Month <?php echo (int)$pm; ?> of 12</div>
+        /* Every month closed on load. Twelve months of tasks is three
+           screens of scrolling before the client reaches anything else on
+           the page, and they asked for the months shut. The month's own
+           counts are on the summary line so a closed month still says how
+           much of it is done — a fold that hides the answer is just a
+           click to get back where you were. */
+        foreach($by_month as $pm => $pms):
+            $m_done = 0; $m_wait = 0;
+            foreach($pms as $pl){
+                if($pl['status']==='complete') $m_done++;
+                if($pl['status']==='client_review') $m_wait++;
+            }
+        ?>
+        <details class="six-plan-month">
+        <summary style="display:flex;align-items:center;gap:10px;padding:9px 20px;border-top:1px solid rgba(255,255,255,0.05);background:var(--dark3);cursor:pointer">
+            <span class="six-plan-caret" aria-hidden="true" style="color:var(--text3);font-size:9px">▸</span>
+            <span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--text3)">Month <?php echo (int)$pm; ?> of <?php echo (int)$plan_total_months; ?></span>
+            <span style="margin-left:auto;font-size:10px;color:var(--text3);font-variant-numeric:tabular-nums"><?php
+                echo (int)$m_done.' of '.count($pms).' done';
+                if($m_wait) echo ' <span style="color:var(--warning)">&middot; '.(int)$m_wait.' waiting on you</span>';
+            ?></span>
+        </summary>
             <?php foreach($pms as $pl): ?>
             <div style="display:flex;align-items:baseline;gap:12px;padding:9px 20px;border-top:1px solid rgba(255,255,255,0.03)">
                 <div style="flex:1;min-width:0">
@@ -1757,6 +1874,7 @@ if ( $plan_rows ):
                 </div>
             </div>
             <?php endforeach; ?>
+        </details>
         <?php endforeach; ?>
     </div>
     <?php endforeach; ?>
@@ -1876,7 +1994,7 @@ if ( $plan_rows ):
                     <div class="six-target-now" style="color:<?php echo $mc; ?>"><?php echo esc_html($met->current_value); ?></div>
                     <div class="six-target-pct">
                         <?php if($pct===null): ?>No target set
-                        <?php elseif(!empty($tser['met'])): ?>Target met
+                        <?php elseif(!empty($tser['met'])): ?><span style="color:#1a9d5c;font-weight:700">Target achieved</span>
                         <?php else: ?><?php echo (int)$pct; ?>% of the way<?php endif; ?>
                     </div>
                 </div>
@@ -1918,62 +2036,14 @@ if ( $plan_rows ):
         <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:14px 20px 8px;flex-wrap:wrap">
             <div>
                 <div style="font-size:12px;font-weight:700;color:var(--text1)">Optimization proof</div>
-                <div style="font-size:10.5px;color:var(--text3);margin-top:2px">Every change we have made, by type. Check any of it yourself.</div>
+                <div style="font-size:10.5px;color:var(--text3);margin-top:2px">Every change we have made, by type. Open a row to see what changed.</div>
             </div>
             <div style="text-align:right">
                 <div style="font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--text1)"><?php echo number_format($proof_done); ?> <span style="font-size:11px;font-weight:400;color:var(--text3)">of <?php echo number_format($proof_found); ?> live</span></div>
                 <div style="font-size:10px;color:var(--text3)"><?php echo $proof_pct; ?>% deployed</div>
             </div>
         </div>
-        <?php foreach($proof_rows as $pr):
-            $pr_pct = (int) round($pr['completion'] * 100);
-            $pr_col = $pr_pct >= 90 ? 'var(--success)' : ($pr_pct >= 50 ? $sd['color'] : 'var(--warning)');
-        ?>
-        <div style="display:flex;align-items:center;gap:14px;padding:9px 20px;border-top:1px solid rgba(255,255,255,0.03)">
-            <div style="width:170px;flex-shrink:0;font-size:12px;color:var(--text2)"><?php echo esc_html($pr['category']); ?></div>
-            <div style="width:84px;flex-shrink:0;font-size:11px;color:var(--text3);font-variant-numeric:tabular-nums"><?php echo number_format($pr['deployed']); ?> live</div>
-            <div style="width:84px;flex-shrink:0;font-size:11px;color:var(--text3);font-variant-numeric:tabular-nums"><?php echo $pr['pending'] ? number_format($pr['pending']).' pending' : '—'; ?></div>
-            <div style="flex:1;min-width:60px;height:5px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden">
-                <div style="height:100%;width:<?php echo $pr_pct; ?>%;background:<?php echo $pr_col; ?>;border-radius:3px"></div>
-            </div>
-            <div style="width:40px;text-align:right;font-size:11px;font-weight:700;color:<?php echo $pr_col; ?>"><?php echo $pr_pct; ?>%</div>
-            <div style="width:150px;text-align:right;font-size:10.5px;color:var(--text3)">
-                <?php if(!empty($pr['verify_url'])): ?>
-                    <a href="<?php echo esc_url($pr['verify_url']); ?>" target="_blank" rel="noopener" style="color:var(--cyan)">Verify →</a>
-                <?php elseif(!empty($pr['last_at'])): ?>
-                    last <?php echo esc_html(date_i18n('j M', strtotime($pr['last_at']))); ?>
-                <?php endif; ?>
-            </div>
-        </div>
-        <?php endforeach; ?>
-        <?php
-        /* The most recent few changes in full, so "Title Tags: 6 live" is
-           backed by the actual before and after rather than only a count. */
-        $recent = $recent_work;
-        if ( $recent ): ?>
-        <details style="padding:10px 20px 14px;border-top:1px solid rgba(255,255,255,0.05)">
-            <summary style="cursor:pointer;font-size:11px;color:var(--text3)">See the last <?php echo count($recent); ?> changes in detail</summary>
-            <?php foreach($recent as $w): ?>
-            <div style="margin-top:10px;padding-left:10px;border-left:2px solid <?php echo $sd['color']; ?>40">
-                <div style="font-size:12px;color:var(--text1)"><?php echo esc_html($w['title']); ?></div>
-                <div style="font-size:10.5px;color:var(--text3);margin-top:1px">
-                    <?php echo esc_html(date_i18n('j M Y', strtotime($w['performed_at']))); ?>
-                    <?php if($w['entity']): ?> · <?php echo esc_html($w['entity']); ?><?php endif; ?>
-                    <?php if($w['approver']): ?> · approved by <?php echo esc_html($w['approver']); ?><?php endif; ?>
-                </div>
-                <?php if($w['before'] !== '' || $w['after'] !== ''): ?>
-                <div style="font-size:11px;margin-top:5px;font-family:monospace;line-height:1.5;word-break:break-word">
-                    <?php if($w['before'] !== ''): ?><div style="color:var(--danger);opacity:.8">− <?php echo esc_html($w['before']); ?></div><?php endif; ?>
-                    <?php if($w['after'] !== ''): ?><div style="color:var(--success)">+ <?php echo esc_html($w['after']); ?></div><?php endif; ?>
-                </div>
-                <?php endif; ?>
-                <?php if($w['verify_how']): ?>
-                <div style="font-size:10.5px;color:var(--text3);margin-top:4px"><?php echo esc_html($w['verify_how']); ?></div>
-                <?php endif; ?>
-            </div>
-            <?php endforeach; ?>
-        </details>
-        <?php endif; ?>
+        <?php $six_proof_table( $proof_rows, $proof_detail, $sd['color'] ); ?>
     </div>
     <?php endif; ?>
 
@@ -1991,21 +2061,9 @@ if ( empty($s_mets) && $proof_rows ):
 <div style="background:var(--dark2);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:20px">
     <div style="padding:14px 20px;border-bottom:1px solid rgba(255,255,255,0.05)">
         <div style="font-size:12px;font-weight:700;color:var(--text1)">Optimization proof</div>
-        <div style="font-size:10.5px;color:var(--text3);margin-top:2px"><?php echo number_format($proof_done); ?> of <?php echo number_format($proof_found); ?> changes live. Your advisor has not set performance targets for this service yet.</div>
+        <div style="font-size:10.5px;color:var(--text3);margin-top:2px"><?php echo number_format($proof_done); ?> of <?php echo number_format($proof_found); ?> changes live. Open a row to see what changed. Your advisor has not set performance targets for this service yet.</div>
     </div>
-    <?php foreach($proof_rows as $pr):
-        $pr_pct = (int) round($pr['completion'] * 100);
-        $pr_col = $pr_pct >= 90 ? 'var(--success)' : ($pr_pct >= 50 ? $sd['color'] : 'var(--warning)');
-    ?>
-    <div style="display:flex;align-items:center;gap:14px;padding:9px 20px;border-top:1px solid rgba(255,255,255,0.03)">
-        <div style="width:170px;flex-shrink:0;font-size:12px;color:var(--text2)"><?php echo esc_html($pr['category']); ?></div>
-        <div style="width:84px;flex-shrink:0;font-size:11px;color:var(--text3)"><?php echo number_format($pr['deployed']); ?> live</div>
-        <div style="flex:1;min-width:60px;height:5px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden">
-            <div style="height:100%;width:<?php echo $pr_pct; ?>%;background:<?php echo $pr_col; ?>;border-radius:3px"></div>
-        </div>
-        <div style="width:40px;text-align:right;font-size:11px;font-weight:700;color:<?php echo $pr_col; ?>"><?php echo $pr_pct; ?>%</div>
-    </div>
-    <?php endforeach; ?>
+    <?php $six_proof_table( $proof_rows, $proof_detail, $sd['color'] ); ?>
 </div>
 <?php endif; ?>
 
@@ -2735,8 +2793,14 @@ $next_billing=date('M 1, Y',strtotime('first day of next month'));
 .six-target-unit{font-size:10px;color:var(--text3);margin-top:2px}
 .six-target-now{font-size:19px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .six-target-pct{font-size:10px;color:var(--text3);margin-top:3px;white-space:nowrap}
-.six-target-plot{height:112px;margin:2px -2px 0}
+.six-target-plot{height:112px;margin:2px -2px 0;position:relative}
 .six-target-plot svg{display:block;width:100%;height:100%;overflow:visible}
+/* The hover readout. Positioned by the drawing code against the plot box,
+   so the box has to be the containing block — hence position:relative above. */
+.six-target-tip{position:absolute;transform:translateX(-50%);pointer-events:none;z-index:3;
+  background:var(--dark1,#14161c);color:var(--text1);border:1px solid var(--border);
+  border-radius:6px;padding:4px 8px;font-size:10.5px;font-weight:600;white-space:nowrap;
+  font-variant-numeric:tabular-nums;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .six-target-foot{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
   flex-wrap:wrap;font-size:10px;color:var(--text3);margin-top:6px;line-height:1.4}
 .six-target-goal{white-space:nowrap;font-weight:600;color:var(--text2)}
@@ -3652,16 +3716,42 @@ function setBnavActive(el) {
     if (hasTarget) {
       var tx = targetX, ty = Y(data.target_y);
       var lastX = xs[n - 1], lastY = ys[n - 1];
+      // Green once it is reached, whatever the service's accent is. "We got
+      // there" is the one thing on this card that should not need the
+      // reader to know which colour means what.
+      var tcol = data.met ? '#1a9d5c' : accent;
 
+      // The target as a line across the whole plot, not only a dot at the
+      // end. Without it there is nothing for the measured line to be seen
+      // hitting, which is what the client asked for: a dot off to the right
+      // shows where the target sits, and a line across shows whether the
+      // readings have got there.
+      svg.appendChild(el('line', {
+        x1: PAD_L, y1: ty, x2: W - PAD_R, y2: ty,
+        stroke: tcol, 'stroke-width': 1, 'stroke-opacity': data.met ? '0.55' : '0.3',
+        'stroke-dasharray': '4 4'}));
+
+      // Solid once the target is met: the run from the last reading to the
+      // marker is no longer a projection, it is ground already covered.
       svg.appendChild(el('path', {
         d: 'M' + lastX + ',' + lastY + ' L' + tx + ',' + ty,
-        fill: 'none', stroke: accent, 'stroke-width': 1.6, 'stroke-opacity': '0.45',
-        'stroke-dasharray': '3 4', 'stroke-linecap': 'round'}));
+        fill: 'none', stroke: tcol,
+        'stroke-width': data.met ? 2.2 : 1.6,
+        'stroke-opacity': data.met ? '0.85' : '0.45',
+        'stroke-dasharray': data.met ? null : '3 4', 'stroke-linecap': 'round'}));
 
       svg.appendChild(el('circle', {cx: tx, cy: ty, r: 13, fill: 'url(#' + uid + 'g)'}));
-      svg.appendChild(el('circle', {cx: tx, cy: ty, r: 5.5, fill: 'none',
-                                    stroke: accent, 'stroke-width': 1.6, 'stroke-opacity': '0.65'}));
-      svg.appendChild(el('circle', {cx: tx, cy: ty, r: 3, fill: accent}));
+      svg.appendChild(el('circle', {cx: tx, cy: ty, r: 5.5, fill: data.met ? tcol : 'none',
+                                    'fill-opacity': data.met ? '0.22' : null,
+                                    stroke: tcol, 'stroke-width': 1.6, 'stroke-opacity': '0.65'}));
+      svg.appendChild(el('circle', {cx: tx, cy: ty, r: 3, fill: tcol}));
+
+      if (data.met) {
+        var badge = el('text', {x: PAD_L + 2, y: ty - 6, fill: tcol,
+                                'font-size': '9.5', 'font-weight': '700'});
+        badge.textContent = 'Target achieved';
+        svg.appendChild(badge);
+      }
     }
 
     // Where it stands now, as a filled dot with a ring that reads on both
@@ -3686,6 +3776,68 @@ function setBnavActive(el) {
       if (hasTarget) svg.appendChild(tick(targetX, 'Target', 'middle'));
     } else if (n === 1) {
       svg.appendChild(tick(xs[0], pts[0].label, 'middle'));
+    }
+
+    /* ── Hover ──────────────────────────────────────────────────────────
+       The card could say where the number stands now and where it is going
+       and could not say what it was on any day in between, so a client who
+       wanted to know what happened in October had to ask. One capture rect
+       over the whole plot, the nearest reading by x, and a crosshair plus a
+       label. Touch gets it too, because most of these dashboards are read
+       on a phone. */
+    if (n) {
+      var hair = el('line', {y1: PAD_T, y2: Y(0), stroke: textC,
+                             'stroke-width': 1, 'stroke-dasharray': '2 3',
+                             opacity: '0'});
+      var ring = el('circle', {r: 4.5, fill: 'none', stroke: accent,
+                               'stroke-width': 2, opacity: '0'});
+      svg.appendChild(hair);
+      svg.appendChild(ring);
+
+      var tip = document.createElement('div');
+      tip.className = 'six-target-tip';
+      tip.hidden = true;
+      box.appendChild(tip);
+
+      var unit = data.unit || '';
+      function show(ev){
+        var r  = svg.getBoundingClientRect();
+        var cx = ((ev.touches && ev.touches[0]) ? ev.touches[0].clientX : ev.clientX) - r.left;
+        // The rect is in CSS pixels and the viewBox is in the same units
+        // only while the SVG is at its natural size; it is not when the
+        // card is in a narrow column, so scale back explicitly.
+        cx = cx * (W / (r.width || W));
+        var best = 0, bd = Infinity;
+        for (var k = 0; k < n; k++) {
+          var d = Math.abs(xs[k] - cx);
+          if (d < bd) { bd = d; best = k; }
+        }
+        hair.setAttribute('x1', xs[best]); hair.setAttribute('x2', xs[best]);
+        hair.setAttribute('opacity', '1');
+        ring.setAttribute('cx', xs[best]); ring.setAttribute('cy', ys[best]);
+        ring.setAttribute('opacity', '1');
+
+        var v = pts[best].value;
+        tip.textContent = pts[best].label + ' · '
+          + (Math.round(v) === v ? v.toLocaleString() : v.toFixed(1))
+          + (unit ? ' ' + unit : '');
+        tip.hidden = false;
+        // Clamped to the card so a reading near either edge is not cut off.
+        var half = tip.offsetWidth / 2;
+        var px   = xs[best] * ((r.width || W) / W);
+        tip.style.left = Math.max(half, Math.min((r.width || W) - half, px)) + 'px';
+        tip.style.top  = Math.max(0, ys[best] * ((r.height || H) / H) - 30) + 'px';
+      }
+      function hide(){
+        hair.setAttribute('opacity', '0');
+        ring.setAttribute('opacity', '0');
+        tip.hidden = true;
+      }
+      svg.addEventListener('mousemove', show);
+      svg.addEventListener('mouseleave', hide);
+      svg.addEventListener('touchstart', show, {passive: true});
+      svg.addEventListener('touchmove', show, {passive: true});
+      svg.addEventListener('touchend', hide);
     }
 
     box.appendChild(svg);

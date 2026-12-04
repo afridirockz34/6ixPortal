@@ -371,6 +371,51 @@ class Six_Tasks {
 	}
 
 	/**
+	 * How much of this month's plan is done, as counts.
+	 *
+	 * The advisor's overview led on a health score — one opaque percentage
+	 * per client, computed from logins and service count, that nobody could
+	 * act on. What an advisor needs on that screen is what is owed this
+	 * month and how much of it has been delivered, which is this.
+	 *
+	 * Counted in SQL rather than by walking all(), whose LIMIT would quietly
+	 * cap a busy month and report a plan as smaller than it is.
+	 *
+	 * @return array{month:int,total:int,done:int,waiting:int,days_left:int,pct:?int}
+	 */
+	public static function month_progress( $client_id, $months = 12 ) {
+		global $wpdb;
+		$month = self::current_month( $client_id, $months );
+		$out   = array( 'month' => $month, 'total' => 0, 'done' => 0,
+		                'waiting' => 0, 'days_left' => 0, 'pct' => null );
+		if ( ! $month ) return $out;
+
+		$now  = current_time( 'timestamp' );
+		$out['days_left'] = max( 0, (int) gmdate( 't', $now ) - (int) gmdate( 'j', $now ) );
+
+		if ( ! self::readable() ) return $out;
+		$tbl = self::table();
+
+		$row = $wpdb->get_row( $wpdb->prepare(
+			'SELECT COUNT(*) AS total,
+			        SUM(CASE WHEN status=%s THEN 1 ELSE 0 END) AS done,
+			        SUM(CASE WHEN status=%s THEN 1 ELSE 0 END) AS waiting
+			   FROM ' . $tbl . '
+			  WHERE client_id=%d AND month_no=%d AND published=1',
+			'complete', 'client_review', (int) $client_id, $month ) );
+
+		if ( ! $row ) return $out;
+		$out['total']   = (int) $row->total;
+		$out['done']    = (int) $row->done;
+		$out['waiting'] = (int) $row->waiting;
+		// No plan published for this month is not 0% done — it is nothing to
+		// report. A zero there would put every client without a plan at the
+		// top of a list sorted by how far behind they are.
+		$out['pct'] = $out['total'] > 0 ? (int) round( $out['done'] / $out['total'] * 100 ) : null;
+		return $out;
+	}
+
+	/**
 	 * Remove one task.
 	 *
 	 * Returns what the database did, not what we hoped. A delete that removed
