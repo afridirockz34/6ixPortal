@@ -183,7 +183,7 @@ Three columns, in this order:
 
 | Month | Writing | What we work on |
 |---|---|---|
-| 1 | 3 hub pages and content optimization | **SEO:** Write a title and a description for all 23 pages. Schema, address and phone correction. **GMB:** Fill in the services list and set the service area. Rewrite the description to cover every service and city. Start posting: 4 posts. **Listings:** Begin building and correcting the business listings across the main directories. **New Content:** Brampton, Belleville and Owen Sound hub pages |
+| 1 | 3 hub pages and content optimization | **SEO:** Write a title and a description for all 23 pages. Schema, address and phone correction. **GMB:** Fill in the services list and set the service area. Rewrite the description to cover every service and city. Build the Products section, 8 service cards. Start posting: 4 posts. **Listings:** Begin building and correcting the business listings across the main directories. **New Content:** Brampton, Belleville and Owen Sound hub pages |
 | 2 | 1 service page, 3 sub-service pages, 8 articles | **SEO:** Rebuild the links between pages. Delete the two unfinished pages. Remove 8 duplicate blogs. **GMB:** 4 posts. **New Content:** The impaired driving page, and 3 Brampton sub-service pages |
 
 **The column order is Month, Writing, What we work on.** Writing sits beside

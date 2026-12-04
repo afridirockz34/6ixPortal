@@ -290,7 +290,19 @@ class Six_MCP_Server {
 						'action'       => array( 'type' => 'string', 'description' => 'created, rewrote, retitled, deployed, fixed, removed.' ),
 						'entity'       => array( 'type' => 'string', 'description' => 'What was changed — the full URL, the campaign name, the listing, the keyword.' ),
 						'title'        => array( 'type' => 'string', 'description' => 'One line a human reads, e.g. "Retitled the sexual assault page".' ),
-						'detail'       => array( 'type' => 'string', 'description' => 'Longer description, including why.' ),
+						'detail'       => array(
+							'type' => 'string',
+							'description' => 'ONE OR TWO SENTENCES, written to the client, about WHAT CHANGED and what it does for them. '
+								. 'This appears on their dashboard under their own name for the work, so it is the one field here that has '
+								. 'to read like a person wrote it. '
+								. 'NEVER how the work was done: no tool, connector, API, script or platform names, no call or batch counts, '
+								. 'no "zero failures", no validator or test names, no reference to another work entry, no internal '
+								. 'scheduling ("scheduled for removal in month 2"), no caches purged. The client is paying for the outcome '
+								. 'and reads the method as padding — the owner has asked for it to be stripped twice. '
+								. 'NEVER a paragraph. "Rewrote the title and description so the page says what it is for and where it is, '
+								. 'which is what decides whether somebody clicks it in a search result" is the length. '
+								. 'Something deliberately left alone belongs in the plan, not here.',
+						),
 						'before_value' => array( 'type' => 'string', 'description' => 'Exactly what it was. Leave empty only for genuinely new work.' ),
 						'after_value'  => array( 'type' => 'string', 'description' => 'Exactly what it is now.' ),
 						'status'       => array( 'type' => 'string', 'description' => 'deployed (live now), pending (approved, not yet live) or planned. Default deployed.' ),
@@ -298,8 +310,21 @@ class Six_MCP_Server {
 						'artifact_id'  => array( 'type' => 'integer', 'description' => 'The saved artifact this came from, from save_client_artifact.' ),
 						'approver'     => array( 'type' => 'string', 'description' => 'Who signed it off. A change nobody approved should not be logged as deployed.' ),
 						'score'        => array( 'type' => 'integer', 'description' => 'The content gate score, where there was one.' ),
-						'verify_url'   => array( 'type' => 'string', 'description' => 'Where the client can check this themselves.' ),
-						'verify_how'   => array( 'type' => 'string', 'description' => 'How to check it, in one sentence a non-technical client can follow.' ),
+						'verify_url'   => array(
+							'type' => 'string',
+							'description' => 'A BARE URL and nothing else — one page the client can open to see this change. '
+								. 'No count, no label, no parentheses after it: "https://example.ca/ (29 pages and 1 post)" was logged, '
+								. 'the commentary was percent-encoded into the address, and the client got a dead link on their '
+								. 'dashboard. Anything that is not an absolute http(s) URL is dropped, so a link with a note attached '
+								. 'to it becomes no link at all. Put the note in `verify_how`.',
+						),
+						'verify_how'   => array(
+							'type' => 'string',
+							'description' => 'How to check it, in ONE sentence a non-technical client can follow, e.g. '
+								. '"Open the page, right-click and choose View Page Source, and look at the text inside the title tag." '
+								. 'The client said this is the part of the proof they value, so it is worth getting right. One sentence: '
+								. 'it is a check, not a tutorial.',
+						),
 						'performed_at' => array( 'type' => 'string', 'description' => 'When it happened, YYYY-MM-DD or a full timestamp. Defaults to now.' ),
 					),
 					'required'   => array( 'client_id', 'title' ),

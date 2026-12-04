@@ -213,6 +213,53 @@ The one rule that overrides "use the limit": it still has to read as something
 a person wrote. A padded field reads as padding to the client and to Google,
 and the client is the one who will open it.
 
+### Products: the field most agencies leave empty
+
+**Use the Products section for services.** 6ix Developers' own profile does,
+and it is drawing real traffic — which is the only reason this section is
+here rather than in a list of nice-to-haves.
+
+It is called Products, so a service business looks at it once and decides it
+does not apply to them. It does. Google renders Products as a visual carousel
+high on the profile, each card is its own clickable entry with its own title,
+description, image and link, and the text in them is indexed. A profile with
+twelve product cards has twelve more keyword-bearing, linkable surfaces than
+the same profile without them, in the position a visitor's eye lands first.
+
+What goes in one, for a service business:
+
+| Field | What it holds | Limit |
+|---|---|---|
+| Name | The service, worded as a search — *Impaired Driving Lawyer*, not *Impaired driving* | 58 characters |
+| Category | A grouping the client would recognise — *Criminal Defence*, *Family* | — |
+| Price | **Leave it blank.** See below | — |
+| Description | What the service is, who it is for, the city. The keyword in the first clause | 1,000 characters, write 700+ |
+| Link | The service page on the site, not the homepage | — |
+| Image | The service's own image, never a stock gavel repeated twelve times | — |
+
+Rules, each of them a way this gets done badly:
+
+- **One card per service page, and the link goes to that page.** A Products
+  section is a second navigation for the site, and the value is as much the
+  click-through to a page we control as it is the indexed text. Every card
+  pointing at the homepage wastes it.
+- **The card titles are the service-page keywords.** The same list the page
+  architecture is built from. A Products section with different wording to
+  the services list to the site is three answers to the same question.
+- **No price on a professional service.** Blank, or a range only where the
+  client already publishes one. A figure here is a quote, and
+  `seo-content-production/references/house-standards.md` §12 covers why we
+  do not print those.
+- **A card needs its own image.** The carousel is visual; twelve cards
+  sharing one image reads as a template, and Google's own guidance treats
+  thin duplicate entries as low quality.
+- **Build it in month one.** It is a finite job, it is visible on the phone,
+  and it belongs beside the services list and the description in the first
+  month's GMB work — see `document-assembly.md`.
+
+Count it in the plan as **Products: N cards**, not as "profile
+optimization", because the client can count them.
+
 ### Posting cadence, by engagement length
 
 Set in the plan, not left to whoever is doing the month:

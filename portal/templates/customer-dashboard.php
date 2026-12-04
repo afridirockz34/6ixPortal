@@ -1692,51 +1692,80 @@ $six_proof_table = function( array $rows, array $detail, $accent ) {
         $tag  = $logs ? 'details' : 'div';
         $head = $logs ? 'summary' : 'div';
         ?>
-        <<?php echo $tag; ?> class="six-proof-row" style="border-top:1px solid rgba(255,255,255,0.03)">
-        <<?php echo $head; ?> class="six-proof-head" style="display:flex;align-items:center;gap:14px;padding:9px 20px<?php echo $logs ? ';cursor:pointer' : ''; ?>">
-            <div style="width:170px;flex-shrink:0;font-size:12px;color:var(--text2)"><?php echo esc_html( $pr['category'] ); ?></div>
-            <div style="width:84px;flex-shrink:0;font-size:11px;color:var(--text3);font-variant-numeric:tabular-nums"><?php echo number_format( $pr['deployed'] ); ?> live</div>
-            <div style="width:84px;flex-shrink:0;font-size:11px;color:var(--text3);font-variant-numeric:tabular-nums"><?php echo $pr['pending'] ? number_format( $pr['pending'] ) . ' pending' : '—'; ?></div>
-            <div style="flex:1;min-width:60px;height:5px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden">
+        <<?php echo $tag; ?> class="six-proof-row">
+        <<?php echo $head; ?> class="six-proof-head"<?php echo $logs ? ' style="cursor:pointer"' : ''; ?>>
+            <div class="six-proof-cat"><?php echo esc_html( $pr['category'] ); ?></div>
+            <div class="six-proof-n"><?php echo number_format( $pr['deployed'] ); ?> live</div>
+            <div class="six-proof-n"><?php echo $pr['pending'] ? number_format( $pr['pending'] ) . ' pending' : '—'; ?></div>
+            <div class="six-proof-bar">
                 <div style="height:100%;width:<?php echo $pct; ?>%;background:<?php echo $col; ?>;border-radius:3px"></div>
             </div>
-            <div style="width:40px;text-align:right;font-size:11px;font-weight:700;color:<?php echo $col; ?>"><?php echo $pct; ?>%</div>
-            <div style="width:116px;text-align:right;font-size:10.5px;color:var(--text3);white-space:nowrap">
+            <div class="six-proof-pct" style="color:<?php echo $col; ?>"><?php echo $pct; ?>%</div>
+            <div class="six-proof-more">
                 <?php if ( $logs ) : ?>
-                    <span class="six-proof-caret" aria-hidden="true">▸</span> <?php echo count( $logs ) === 1 ? 'the change' : 'the changes'; ?>
+                    <span class="six-proof-caret" aria-hidden="true">▸</span> See details
                 <?php elseif ( ! empty( $pr['last_at'] ) ) : ?>
                     last <?php echo esc_html( date_i18n( 'j M', strtotime( $pr['last_at'] ) ) ); ?>
                 <?php endif; ?>
             </div>
         </<?php echo $head; ?>>
         <?php if ( $logs ) : ?>
-        <div style="padding:4px 20px 14px 20px;background:rgba(255,255,255,0.015)">
-            <?php foreach ( $logs as $w ) : ?>
-            <div style="margin-top:10px;padding-left:10px;border-left:2px solid <?php echo $accent; ?>40">
-                <div style="font-size:12px;color:var(--text1)"><?php echo esc_html( $w['title'] ); ?></div>
-                <div style="font-size:10.5px;color:var(--text3);margin-top:1px">
-                    <?php echo esc_html( date_i18n( 'j M Y', strtotime( $w['performed_at'] ) ) ); ?>
-                    <?php if ( $w['entity'] ) : ?> &middot; <?php echo esc_html( $w['entity'] ); ?><?php endif; ?>
-                    <?php if ( $w['status'] !== 'deployed' ) : ?> &middot; <?php echo esc_html( $w['status'] ); ?><?php endif; ?>
+        <div class="six-proof-body">
+            <?php foreach ( $logs as $w ) :
+                /* Only a real, absolute link is rendered. A verify_url with a
+                   note attached to it used to be percent-encoded into the
+                   href — "https://miralaw.ca/%20(29%20pages%20and%201%20post)"
+                   — and a dead link on a client's dashboard is worse than no
+                   link, because they click it. */
+                $w_url  = class_exists( 'Six_Tracking' ) ? Six_Tracking::clean_url( $w['verify_url'] ) : '';
+                $w_ent  = class_exists( 'Six_Tracking' ) ? Six_Tracking::clean_url( $w['entity'] ) : '';
+            ?>
+            <div class="six-change">
+                <div class="six-change-head">
+                    <div class="six-change-title"><?php echo esc_html( $w['title'] ); ?></div>
+                    <div class="six-change-when">
+                        <?php echo esc_html( date_i18n( 'j M Y', strtotime( $w['performed_at'] ) ) ); ?>
+                        <?php if ( $w['status'] !== 'deployed' ) : ?> &middot; <?php echo esc_html( $w['status'] ); ?><?php endif; ?>
+                    </div>
                 </div>
-                <?php /* The before and the after, which is the whole reason a
-                         row expands. A change with neither recorded still
-                         shows its title and date rather than being hidden. */
+                <?php if ( $w['entity'] ) : ?>
+                <div class="six-change-on"><?php if ( $w_ent ) : ?><a href="<?php echo esc_url( $w_ent ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $w['entity'] ); ?></a><?php else : ?><?php echo esc_html( $w['entity'] ); ?><?php endif; ?></div>
+                <?php endif; ?>
+
+                <?php /* Before and after, labelled. Red and green appear here
+                         and nowhere else on this panel: the client asked for
+                         those two colours to mean one thing. */
                 if ( $w['before'] !== '' || $w['after'] !== '' ) : ?>
-                <div style="font-size:11px;margin-top:5px;font-family:monospace;line-height:1.5;word-break:break-word">
-                    <?php if ( $w['before'] !== '' ) : ?><div style="color:var(--danger);opacity:.8">&minus; <?php echo esc_html( $w['before'] ); ?></div><?php endif; ?>
-                    <?php if ( $w['after'] !== '' ) : ?><div style="color:var(--success)">+ <?php echo esc_html( $w['after'] ); ?></div><?php endif; ?>
+                <div class="six-ba">
+                    <?php if ( $w['before'] !== '' ) : ?>
+                    <div class="six-ba-row six-ba-before">
+                        <span class="six-ba-tag">Before</span>
+                        <span class="six-ba-val"><?php echo esc_html( $w['before'] ); ?></span>
+                    </div>
+                    <?php endif; ?>
+                    <?php if ( $w['after'] !== '' ) : ?>
+                    <div class="six-ba-row six-ba-after">
+                        <span class="six-ba-tag">After</span>
+                        <span class="six-ba-val"><?php echo esc_html( $w['after'] ); ?></span>
+                    </div>
+                    <?php endif; ?>
                 </div>
                 <?php endif; ?>
+
                 <?php if ( $w['detail'] ) : ?>
-                <div style="font-size:10.5px;color:var(--text3);margin-top:4px"><?php echo esc_html( $w['detail'] ); ?></div>
+                <div class="six-change-note"><?php echo esc_html( $w['detail'] ); ?></div>
+                <?php endif; ?>
+                <?php if ( $w['verify_how'] || $w_url ) : ?>
+                <div class="six-change-check">
+                    <span class="six-check-tag">Check it yourself</span>
+                    <?php if ( $w['verify_how'] ) : ?><span><?php echo esc_html( $w['verify_how'] ); ?></span><?php endif; ?>
+                    <?php if ( $w_url ) : ?><a href="<?php echo esc_url( $w_url ); ?>" target="_blank" rel="noopener">Open the page</a><?php endif; ?>
+                </div>
                 <?php endif; ?>
             </div>
             <?php endforeach; ?>
             <?php if ( count( $logs ) < (int) $pr['found'] ) : ?>
-            <div style="font-size:10.5px;color:var(--text3);margin-top:10px;padding-left:12px">
-                The <?php echo count( $logs ); ?> most recent of <?php echo number_format( $pr['found'] ); ?>.
-            </div>
+            <div class="six-proof-rest">The <?php echo count( $logs ); ?> most recent of <?php echo number_format( $pr['found'] ); ?>.</div>
             <?php endif; ?>
         </div>
         <?php endif; ?>
@@ -1754,6 +1783,56 @@ $six_proof_table = function( array $rows, array $detail, $accent ) {
 .six-proof-row > summary:hover{background:rgba(255,255,255,0.025)}
 .six-proof-caret{display:inline-block;transition:transform .12s ease}
 .six-proof-row[open] > summary .six-proof-caret{transform:rotate(90deg)}
+
+/* ── The proof rows ──
+   The sizes here went up across the board. The client's words were "my
+   eyesight is perfect and I still need to lean on the screen", which is a
+   fair description of 10.5px body text on a dark background. */
+.six-proof-row{border-top:1px solid var(--border)}
+.six-proof-row:first-child{border-top:0}
+.six-proof-row[open]{background:rgba(255,255,255,0.02)}
+.six-proof-head{display:flex;align-items:center;gap:14px;padding:13px 20px}
+.six-proof-cat{width:190px;flex-shrink:0;font-size:13.5px;font-weight:600;color:var(--text1)}
+.six-proof-n{width:92px;flex-shrink:0;font-size:12.5px;color:var(--text3);font-variant-numeric:tabular-nums}
+.six-proof-bar{flex:1;min-width:60px;height:6px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden}
+.six-proof-pct{width:44px;text-align:right;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.six-proof-more{width:118px;text-align:right;font-size:12px;color:var(--text2);white-space:nowrap}
+.six-proof-body{padding:2px 20px 16px}
+.six-proof-rest{font-size:12px;color:var(--text3);margin-top:12px}
+
+/* One change. Each is a card with its own edge, because a column of them
+   with nothing between them reads as one long paragraph. */
+.six-change{margin-top:12px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;
+  background:var(--dark2)}
+.six-change-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.six-change-title{font-size:14px;font-weight:600;color:var(--text1);line-height:1.4}
+.six-change-when{font-size:12px;color:var(--text3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.six-change-on{font-size:12.5px;color:var(--text3);margin-top:3px;word-break:break-word}
+.six-change-on a{color:var(--text2)}
+.six-change-note{font-size:13px;color:var(--text2);line-height:1.6;margin-top:9px}
+
+/* Before and after. These two colours mean one thing on this panel and are
+   used nowhere else on it — not for the note, not for the check line. */
+.six-ba{margin-top:10px;display:flex;flex-direction:column;gap:5px}
+.six-ba-row{display:flex;gap:9px;align-items:flex-start;font-size:13px;line-height:1.55;
+  padding:7px 10px;border-radius:7px;word-break:break-word}
+.six-ba-tag{flex:0 0 auto;font-size:10px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;
+  padding-top:3px;width:52px;white-space:nowrap}
+.six-ba-val{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+.six-ba-before{background:rgba(220,38,38,.09)}
+.six-ba-before .six-ba-tag{color:var(--danger)}
+.six-ba-after{background:rgba(26,157,92,.11)}
+.six-ba-after .six-ba-tag{color:var(--success)}
+
+.six-change-check{margin-top:10px;padding-top:9px;border-top:1px dashed var(--border);
+  font-size:12.5px;color:var(--text3);line-height:1.6;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
+.six-check-tag{font-size:10px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--text3)}
+.six-change-check a{color:var(--cyan);white-space:nowrap}
+@media(max-width:620px){
+  .six-proof-head{flex-wrap:wrap;gap:8px 12px}
+  .six-proof-cat{width:100%}
+  .six-proof-bar{order:9;flex-basis:100%}
+}
 .six-plan-month > summary{list-style:none}
 .six-plan-month > summary::-webkit-details-marker{display:none}
 .six-plan-month > summary::marker{content:""}

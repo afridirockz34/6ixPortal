@@ -77,6 +77,35 @@ class Six_Tracking {
 	 * }
 	 * @return array{ok:bool,id:int,error:string}
 	 */
+	/**
+	 * A link the client can actually click, or nothing.
+	 *
+	 * `verify_url` arrived as "https://miralaw.ca/ (29 pages and 1 post)" and
+	 * esc_url_raw() dutifully percent-encoded the commentary into the href,
+	 * producing https://miralaw.ca/%20(29%20pages%20and%201%20post) — a dead
+	 * link on a client's dashboard, which is worse than no link because they
+	 * click it.
+	 *
+	 * So: take the URL and stop at the first space. Anything that is not an
+	 * absolute http(s) URL after that is not a link, and returns empty — a
+	 * missing link is honest, a broken one is not.
+	 */
+	public static function clean_url( $raw ) {
+		$raw = trim( (string) $raw );
+		if ( $raw === '' ) return '';
+		// The first whitespace ends the URL. A real URL never contains one.
+		$raw = preg_split( '/\s/', $raw )[0];
+		// Trailing punctuation from prose — "see https://x.ca/page." — is not
+		// part of the address either.
+		$raw = rtrim( $raw, '.,;:)»”\'"' );
+		$url = esc_url_raw( $raw );
+		if ( ! $url ) return '';
+		$scheme = strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) );
+		if ( ! in_array( $scheme, array( 'http', 'https' ), true ) ) return '';
+		if ( ! wp_parse_url( $url, PHP_URL_HOST ) ) return '';
+		return $url;
+	}
+
 	public static function log_work( $client_id, array $row ) {
 		global $wpdb;
 		$client_id = (int) $client_id;
@@ -97,7 +126,7 @@ class Six_Tracking {
 			'service_slug' => sanitize_key( $row['service_slug'] ?? '' ),
 			'category'     => sanitize_text_field( substr( (string) ( $row['category'] ?? '' ), 0, 80 ) ),
 			'action'       => sanitize_text_field( substr( (string) ( $row['action'] ?? 'changed' ), 0, 40 ) ),
-			'entity'       => esc_url_raw( (string) ( $row['entity'] ?? '' ) ) ?: sanitize_text_field( substr( (string) ( $row['entity'] ?? '' ), 0, 500 ) ),
+			'entity'       => self::clean_url( $row['entity'] ?? '' ) ?: sanitize_text_field( substr( (string) ( $row['entity'] ?? '' ), 0, 500 ) ),
 			'title'        => sanitize_text_field( substr( $title, 0, 255 ) ),
 			'detail'       => wp_kses_post( (string) ( $row['detail'] ?? '' ) ),
 			'before_value' => wp_kses_post( (string) ( $row['before_value'] ?? '' ) ),
@@ -107,7 +136,7 @@ class Six_Tracking {
 			'artifact_id'  => (int) ( $row['artifact_id'] ?? 0 ),
 			'approver'     => sanitize_text_field( substr( (string) ( $row['approver'] ?? '' ), 0, 190 ) ),
 			'score'        => isset( $row['score'] ) && $row['score'] !== '' ? (int) $row['score'] : null,
-			'verify_url'   => esc_url_raw( (string) ( $row['verify_url'] ?? '' ) ),
+			'verify_url'   => self::clean_url( $row['verify_url'] ?? '' ),
 			'verify_how'   => wp_kses_post( (string) ( $row['verify_how'] ?? '' ) ),
 			'origin'       => in_array( $row['origin'] ?? '', array( 'claude', 'advisor' ), true ) ? $row['origin'] : 'advisor',
 			'performed_at' => self::datetime( $row['performed_at'] ?? '' ),

@@ -175,6 +175,85 @@ class Six_Dash_Metrics {
 	}
 
 	/** A figure out of whatever the advisor typed, or null. Never 0 by default. */
+	/**
+	 * Tell the client when a target the advisor set has been reached.
+	 *
+	 * Called from every path that writes a figure. It decides three things
+	 * and then gets out of the way:
+	 *
+	 *   1. Is there a target, and has the figure reached it? Direction comes
+	 *      from lower_is_better(), so an average position falling from 18 to
+	 *      9 against a target of 10 counts as reached, not missed.
+	 *   2. Was it NOT already reached before this write? Saving the same
+	 *      figure twice is not a second achievement.
+	 *   3. Has this exact target already been announced? The advisor edits a
+	 *      row several times in a sitting, and a client getting four emails
+	 *      saying the same thing is worse than getting none.
+	 *
+	 * The flag records the target it was announced against, so raising the
+	 * target and reaching the new one announces again, which is right.
+	 *
+	 * @return bool Whether an email was sent.
+	 */
+	public static function announce_target_if_reached( $client_id, $service_slug, $label,
+	                                                   $before_current, $after_current, $target ) {
+		if ( ! function_exists( 'six_send_system_email' ) ) return false;
+
+		$client_id = (int) $client_id;
+		$label     = trim( (string) $label );
+		if ( ! $client_id || $label === '' ) return false;
+
+		$t = self::number( $target );
+		$a = self::number( $after_current );
+		if ( $t === null || $a === null ) return false;
+
+		$lower = self::lower_is_better( $label );
+		$now   = self::progress( $after_current, $target, $lower );
+		if ( empty( $now['met'] ) ) return false;
+
+		// Already there before this write — nothing happened just now.
+		$was = self::progress( $before_current, $target, $lower );
+		if ( ! empty( $was['met'] ) ) return false;
+
+		$key  = 'six_target_hit_' . md5( strtolower( $service_slug . '|' . $label ) );
+		$seen = (string) get_user_meta( $client_id, $key, true );
+		if ( $seen !== '' && self::number( $seen ) === $t ) return false;
+
+		$user = get_userdata( $client_id );
+		if ( ! $user ) return false;
+
+		// Written before the send. A mail server that times out should not
+		// leave the client able to receive the same message on the next save.
+		update_user_meta( $client_id, $key, (string) $t );
+
+		$unit = self::unit_for( $label );
+		six_send_system_email( 'metric_target_reached', array(
+			'client_name'  => $user->display_name ?: $user->user_email,
+			'metric'       => $label,
+			'target'       => (string) $target,
+			'current'      => (string) $after_current,
+			'unit'         => $unit,
+			'service_name' => self::service_label( $service_slug ),
+			'reached_on'   => current_time( 'F j, Y' ),
+		), array(
+			'customer_email' => $user->user_email,
+			'customer_phone' => get_user_meta( $client_id, 'billing_phone', true ),
+			'dashboard_url'  => home_url( '/portal/?tab=svc-' . sanitize_key( $service_slug ) ),
+		) );
+		return true;
+	}
+
+	/** A service slug as the client would say it. */
+	public static function service_label( $slug ) {
+		$map = array(
+			'seo'             => 'SEO',
+			'google-ads'      => 'Google Ads',
+			'google-business' => 'Google Business Profile',
+			'website'         => 'your website',
+		);
+		return $map[ sanitize_key( $slug ) ] ?? 'your service';
+	}
+
 	public static function number( $raw ) {
 		if ( $raw === null || $raw === '' ) return null;
 		if ( is_numeric( $raw ) ) return (float) $raw;

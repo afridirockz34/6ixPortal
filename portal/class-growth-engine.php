@@ -331,10 +331,75 @@ class Six_Growth_Engine {
      * Uses a single scheduled hook per user to avoid duplicates.
      * If the user completes before a job fires, a flag prevents execution.
      */
+    /**
+     * Is this one of ours?
+     *
+     * Staff walk the onboarding funnel to check it works, and the funnel
+     * then chases them for a fortnight. The owner has reported this twice.
+     * Nobody on the team is a lead, so nobody on the team is enrolled.
+     *
+     * Role first, because that is what the portal already knows. The agency
+     * domain second, for a staff member who signed up with a personal-ish
+     * address that is still on our own domain.
+     */
+    public static function is_internal( $user_id ) {
+        $user = get_userdata( $user_id );
+        if ( ! $user ) return false;
+        foreach ( array( 'administrator', 'six_advisor', 'six_sales', 'editor' ) as $role ) {
+            if ( in_array( $role, (array) $user->roles, true ) ) return true;
+        }
+        $email = strtolower( (string) $user->user_email );
+        $own   = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+        $own   = preg_replace( '/^www\./', '', $own );
+        if ( $own && $email && substr( $email, -( strlen( $own ) + 1 ) ) === '@' . $own ) return true;
+        /** Let a site add its own test addresses without editing this file. */
+        return (bool) apply_filters( 'six_growth_is_internal', false, $user_id, $user );
+    }
+
+    /**
+     * Stop every outstanding abandonment message for one person, now.
+     *
+     * The recovery sequence runs to day eleven, so "it has stopped" was only
+     * ever true of the next fifteen minutes. This clears the scheduled
+     * events as well as the flags, which is the difference between stopping
+     * it and waiting it out.
+     */
+    public static function stop_abandon_messages( $user_id ) {
+        $user_id = (int) $user_id;
+        if ( ! $user_id ) return;
+
+        foreach ( array( 'six_abandon_initial_message', 'six_abandon_24h_check',
+                         'six_abandon_sms', 'six_abandon_email', 'six_abandon_activity' ) as $hook ) {
+            // Args were baked into the schedule, and the initial message's
+            // included a score that changed between calls — so there can be
+            // several queued copies per hook. Clear the hook outright.
+            if ( function_exists( 'wp_unschedule_hook' ) ) wp_unschedule_hook( $hook );
+            else {
+                while ( $ts = wp_next_scheduled( $hook, array( $user_id ) ) ) {
+                    wp_unschedule_event( $ts, $hook, array( $user_id ) );
+                }
+            }
+        }
+        update_user_meta( $user_id, 'six_abandon_fired_initial', 1 );
+        update_user_meta( $user_id, 'six_abandon_escalated',     1 );
+        update_user_meta( $user_id, 'six_recovery_active',       0 );
+        delete_user_meta( $user_id, 'six_recovery_next_at' );
+        error_log( "6ix on_abandon: messages stopped for uid={$user_id}" );
+    }
+
     public static function on_abandon( $user_id, $step, $score ) {
         if ( ! $user_id ) return;
 
         error_log("6ix on_abandon: uid={$user_id} step={$step} score={$score}");
+
+        // Staff testing the funnel are not leads. Checked before the
+        // cooldown, so a test account never enters the sequence at all
+        // rather than entering it and being stopped later.
+        if ( self::is_internal( $user_id ) ) {
+            error_log("6ix on_abandon: uid={$user_id} is internal — not a lead, nothing sent");
+            self::stop_abandon_messages( $user_id );
+            return;
+        }
 
         // Cooldown: once per 24 hours per user — prevents repeat sends from multiple crons
         $last = intval( get_user_meta( $user_id, 'six_last_abandon_trigger', true ) );
@@ -378,16 +443,26 @@ class Six_Growth_Engine {
         // And a cap even when they do come back. Three cycles is a lead who
         // has been messaged three times and has not finished; a fourth is us
         // being a nuisance. The lead stays in Odoo for a human to pick up.
-        if ( ! $last || ( $came_back && $cycles < self::MAX_ABANDON_CYCLES ) ) {
-            update_user_meta( $user_id, 'six_abandon_fired_initial', 0 );
-            update_user_meta( $user_id, 'six_abandon_escalated',     0 );
-            update_user_meta( $user_id, 'six_abandon_cycles',        $cycles + 1 );
-        } else {
+        $new_cycle = ( ! $last || ( $came_back && $cycles < self::MAX_ABANDON_CYCLES ) );
+
+        if ( ! $new_cycle ) {
+            // THE WHOLE REST OF THIS FUNCTION IS OUTWARD-FACING, so it stops
+            // here. The first version of this fix only reset the two "fired"
+            // flags under this condition and let everything below run anyway
+            // — so the internal abandonment email, the Odoo lead sync and the
+            // Odoo follow-up activity still fired on every single call, which
+            // is most of what the owner was actually receiving. A guard that
+            // only covers the customer's copy is not a guard.
             error_log( sprintf(
-                '6ix on_abandon: uid=%d not re-arming messages (came_back=%s cycles=%d) — '
-                . 'same abandonment as last time, or the cap is reached',
+                '6ix on_abandon: uid=%d same abandonment as last time (came_back=%s cycles=%d) — '
+                . 'state updated, nothing sent or scheduled',
                 $user_id, $came_back ? 'yes' : 'no', $cycles ) );
+            return;
         }
+
+        update_user_meta( $user_id, 'six_abandon_fired_initial', 0 );
+        update_user_meta( $user_id, 'six_abandon_escalated',     0 );
+        update_user_meta( $user_id, 'six_abandon_cycles',        $cycles + 1 );
 
         self::track_event( $user_id, 'step_abandon', array( 'step' => $step, 'score' => $score ) );
 
@@ -524,8 +599,15 @@ class Six_Growth_Engine {
 
         // Single combined email+SMS at +30 minutes — the onboarding journey's
         // one automated reach-out before the 24h escalation check below.
-        if ( ! wp_next_scheduled('six_abandon_initial_message', array($user_id,$step,$score)) )
-            wp_schedule_single_event(time()+1800, 'six_abandon_initial_message', array($user_id,$step,$score)); // 30 minutes
+        //
+        // The score is NOT in the event args. It used to be, and the score is
+        // recomputed on every call, so the args differed every time and
+        // wp_next_scheduled() never matched an existing event — it queued a
+        // fresh one on every abandonment ping and the dedupe it looks like it
+        // is doing was doing nothing. The handler reads the step and score
+        // off user meta, which on_abandon() has just written.
+        if ( ! wp_next_scheduled('six_abandon_initial_message', array($user_id)) )
+            wp_schedule_single_event(time()+1800, 'six_abandon_initial_message', array($user_id)); // 30 minutes
 
         // +24h: has this lead resumed at all? If not, escalate to the formal
         // Abandoned pipeline stage and start the shared 3-touch recovery
@@ -586,8 +668,14 @@ class Six_Growth_Engine {
         // below (the old behavior here, despite this docblock's claim)
         // actually makes it WORSE by removing the one thing that would have
         // made the callback skip itself.
+        // Both shapes. The schedule now carries only the user id, but an
+        // event queued before that change carries the step and score too,
+        // and wp_clear_scheduled_hook() matches on the exact args — which is
+        // why the old call here cleared almost nothing: the score it rebuilt
+        // from meta was rarely the score the event had been queued with.
         $pending_step  = intval( get_user_meta( $user_id, 'six_abandoned_at_step', true ) );
         $pending_score = intval( get_user_meta( $user_id, 'six_abandoned_score',   true ) );
+        wp_clear_scheduled_hook( 'six_abandon_initial_message', array( $user_id ) );
         wp_clear_scheduled_hook( 'six_abandon_initial_message', array( $user_id, $pending_step, $pending_score ) );
         wp_clear_scheduled_hook( 'six_abandon_24h_check', array( $user_id ) );
 
@@ -896,11 +984,19 @@ class Six_Growth_Engine {
      * resume check (cron_abandon_24h_check()) decides whether the lead needs
      * the full recovery sequence.
      */
-    public static function cron_abandon_initial_message( $user_id, $step, $score ) {
+    public static function cron_abandon_initial_message( $user_id, $step = null, $score = null ) {
+        // Read off meta when the schedule did not carry them. Events queued
+        // before the args changed still pass all three, so both shapes work.
+        if ( $step === null )  $step  = (int) get_user_meta( $user_id, 'six_abandoned_at_step', true );
+        if ( $score === null ) $score = (int) get_user_meta( $user_id, 'six_abandoned_score', true );
+
         error_log("6ix Abandon Initial Message: START user={$user_id} step={$step}");
 
         if ( get_user_meta( $user_id, 'six_checkout_completed', true ) ) {
             error_log("6ix Abandon Initial Message: skip — completed"); return;
+        }
+        if ( self::is_internal( $user_id ) ) {
+            error_log("6ix Abandon Initial Message: skip — internal account"); return;
         }
         if ( get_user_meta( $user_id, 'six_abandon_fired_initial', true ) ) {
             error_log("6ix Abandon Initial Message: skip — already fired"); return;
@@ -987,6 +1083,9 @@ class Six_Growth_Engine {
         }
         if ( get_user_meta( $user_id, 'six_abandon_escalated', true ) ) {
             error_log("6ix Abandon 24h Check: skip — already escalated"); return;
+        }
+        if ( self::is_internal( $user_id ) ) {
+            error_log("6ix Abandon 24h Check: skip — internal account"); return;
         }
 
         $abandoned_step = intval( get_user_meta( $user_id, 'six_abandoned_at_step', true ) );
@@ -1136,7 +1235,9 @@ endif; // class_exists
 // Stale-lead cron removed — JS beacon + 24h cooldown is sufficient
 
 
-add_action( 'six_abandon_initial_message', function($uid,$step,$score){ Six_Growth_Engine::cron_abandon_initial_message($uid,$step,$score); }, 10, 3 );
+// Three accepted args so an event queued before the score was dropped from
+// the schedule still fires correctly; the handler defaults them from meta.
+add_action( 'six_abandon_initial_message', function($uid,$step=null,$score=null){ Six_Growth_Engine::cron_abandon_initial_message($uid,$step,$score); }, 10, 3 );
 add_action( 'six_abandon_24h_check',       function($uid){ Six_Growth_Engine::cron_abandon_24h_check($uid); }, 10, 1 );
 // Retired hooks — nothing schedules these anymore, kept registered only so
 // any already-queued event from before this redesign fires into a safe

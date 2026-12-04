@@ -68,12 +68,36 @@ echo "\n── Reviews and rating, which BrightLocal does serve ─────�
 $gmb = substr( $ajx, strpos( $ajx, "if ( \$slug === 'google-business' ) {" ) );
 $gmb = substr( $gmb, 0, strpos( $gmb, "// ── Anything with a site" ) );
 
-check( 'the review rating is a metric now', strpos( $gmb, "'gmb_rating'" ) !== false );
-check( 'and the review count', strpos( $gmb, "'gmb_reviews'" ) !== false );
+check( 'the review count is a metric now', strpos( $gmb, "'gmb_new_reviews'" ) !== false );
+check( 'and the rating across them', strpos( $gmb, "'gmb_new_review_rating'" ) !== false );
 check( 'both name where they were read from',
 	substr_count( $gmb, 'BrightLocal Reputation Manager' ) >= 2 );
 check( 'a missing reputation report is named, not silently skipped',
 	strpos( $gmb, 'No BrightLocal Reputation Manager report exists' ) !== false );
+
+// reviews_count is what BrightLocal has COLLECTED since the report was
+// created, not the lifetime total on the profile. A firm with ~300 reviews
+// on Google read 15 here, and the advisor reasonably concluded the panel
+// was showing another account. It was not — the profile, address, phone and
+// CID all matched. The number was right and the label was wrong, which is
+// worse: a figure nobody can tell apart from a real one is exactly what
+// this portal is not allowed to print.
+check( 'the count is not labelled as the profile total',
+	strpos( $gmb, "'label' => 'Reviews'" ) === false
+	&& strpos( $gmb, "'label' => 'New Reviews'" ) !== false );
+check( 'and its unit says what window it covers',
+	strpos( $gmb, "'reviews collected' . \$window" ) !== false );
+check( 'the window is the date the report was created',
+	strpos( $gmb, "\$since = \$full['created_at']" ) !== false
+	&& strpos( $gmb, "' since ' . \$from" ) !== false );
+check( 'the rating is the average of those reviews, not the profile rating',
+	strpos( $gmb, "not the profile" ) !== false
+	&& strpos( $gmb, "displayed rating" ) !== false );
+check( 'and a rating with no reviews behind it is not reported at all',
+	strpos( $gmb, "is_numeric( \$rating ) && is_numeric( \$count ) && (int) \$count > 0" ) !== false,
+	'an average of nothing is 0 stars, which reads as a catastrophe' );
+check( 'the advisor is told in words where the lifetime figure lives',
+	strpos( $gmb, 'NOT the lifetime total on the Google profile' ) !== false );
 
 echo "\n── The rank grid, which it does not serve ───────────────────────────\n";
 
