@@ -24,6 +24,8 @@ run "Competitors on the grid"       python3 tools/tests/test_rivals.py
 run "GA4 / Search Console"          php     tools/tests/test_ga4.php
 run "Pull metrics precedence"       php     tools/tests/test_pull_metrics.php
 run "MCP live integration reads"    php     tools/tests/test_mcp_live_metrics.php
+run "Search Console paging + sort"  php     tools/tests/test_gsc_paging.php
+run "GMB metrics read for real"     php     tools/tests/test_gmb_metrics.php
 run "Tracking: fit, labels, writes" php     tools/tests/test_tracking.php
 run "Overview chart data"           php     tools/tests/test_visitor_series.php
 run "Progress bars + trend arrows" php     tools/tests/test_metric_math.php
@@ -36,6 +38,7 @@ run "Onboarding fields + tone"      php     tools/tests/test_onboarding_ui.php
 run "Portal reads in house voice"   python3 tools/tests/test_portal_voice.py
 run "Reports say what they are"     php     tools/tests/test_reports_meta.php
 run "Advisor client layout"         php     tools/tests/test_advisor_layout.php
+run "Dashboard detail + folds"      php     tools/tests/test_dashboard_detail.php
 run "Engagement plans: 12 vs 6"     php     tools/tests/test_engagement_plans.php
 run "Content publish gate"          python3 tools/tests/test_content_gate.py
 run "Keyword / topic set shape"      python3 tools/tests/test_keyword_set.py

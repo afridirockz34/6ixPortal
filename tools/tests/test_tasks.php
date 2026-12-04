@@ -399,8 +399,21 @@ check( 'and Other sorts last',
 check( 'each category is its own pane, so the month headings stay true',
 	strpos( $cust, 'six-plan-pane' ) !== false,
 	'filtering one list would leave "Month 3 of 12" sitting above nothing' );
-check( 'the months say they are months of twelve',
-	strpos( $cust, 'Month <?php echo (int)$pm; ?> of 12' ) !== false );
+check( 'the months say how long the plan is',
+	strpos( $cust, 'Month <?php echo (int)$pm; ?> of <?php echo (int)$plan_total_months; ?>' ) !== false,
+	'a six-month engagement has a six-month plan; "of 12" was hardcoded' );
+check( 'the plan length comes from the whole plan, not from one category pane',
+	strpos( $cust, '$plan_total_months = $plan_last' ) !== false
+	&& strpos( $cust, '$plan_total_months = $plan_last' ) < strpos( $cust, 'six-plan-pane' ),
+	'computed inside the pane loop, a tab whose last task is month 9 would '
+	. 'read "Month 3 of 9" — the same bug as a heading above an empty list' );
+check( 'every month is a fold, closed on load',
+	strpos( $cust, '<details class="six-plan-month">' ) !== false
+	&& strpos( $cust, '<details class="six-plan-month" open' ) === false,
+	'twelve months of tasks is three screens before anything else on the page' );
+check( 'a closed month still says how much of it is done',
+	strpos( $cust, "' of '.count(\$pms).' done'" ) !== false,
+	'a fold that hides the answer is a click to get back where you were' );
 check( 'the tabs are styled in the always-emitted stylesheet',
 	strpos( $cust, '.six-plan-tabs{' ) !== false
 	&& strpos( $cust, '.six-plan-tabs{' ) > strpos( $cust, "elseif(\$active_tab==='profile')" ),

@@ -103,6 +103,7 @@ lower too, so the per-month volumes drop as well as the total.
 | Months | 12 | 6 |
 | Blog topics planned | 100 | 50 |
 | Blog posts written | ~40 | ~15 |
+| Google Business Profile posts | Weekly (4 a month) | Fortnightly (2 a month) |
 | Service pages | Full set | The highest-priority half |
 | City location pages | Full set | Top catchment only |
 | Micro geo-location pages | 12–16 neighbourhoods | Not included |
@@ -111,6 +112,14 @@ lower too, so the per-month volumes drop as well as the total.
 | Content refresh | Quarterly | Not included |
 | Competitor watch | Monthly | Not included |
 | Reporting | Monthly, plus a quarterly retrospective | Monthly |
+
+**Posting is the one foundation item that is not identical on both.** Profile
+completeness, categories, services, the service area and the description are
+finite jobs and both plans get all of them. Posting is a rate, and a rate has
+to match the term: **weekly on the twelve-month plan, fortnightly on the
+six.** It starts in month one on both — see `document-assembly.md`, which
+also fixes how the cell is written — because it is the one deliverable a
+client can open their phone and see in the first fortnight.
 
 The six-month plan still gets the **whole** of the foundation: the technical
 fixes, the titles and meta on existing pages, the URL changes, the disavow

@@ -300,19 +300,43 @@ $mcc_configured = ! empty( get_option('six_gads_refresh_token') ) && ! empty( ge
         $clients_attention = array();
         $total_avg_health  = 0;
         $health_count      = 0;
+        /* What this month owes, per client, instead of a health score.
+           The health score was one opaque percentage built from logins and
+           service count: an advisor could read it and still not know what
+           to do before the month ended. This is the plan's own month —
+           published tasks due now, and how many are finished. */
+        $month_total = 0; $month_done = 0; $month_waiting = 0; $month_behind = 0;
         foreach ($clients as $cl) {
             $h  = class_exists('Six_Health_Score') ? Six_Health_Score::calculate($cl->ID) : 0;
+            $mp = class_exists('Six_Tasks')
+                ? Six_Tasks::month_progress($cl->ID)
+                : array('month'=>0,'total'=>0,'done'=>0,'waiting'=>0,'days_left'=>0,'pct'=>null);
             $sc_raw = $wpdb->get_results($wpdb->prepare(
                 "SELECT service_name,status FROM {$wpdb->prefix}six_client_services WHERE client_id=%d AND status='active'",$cl->ID), ARRAY_A);
             $sc = $sc_raw ?: array();
             $mr = floatval($wpdb->get_var($wpdb->prepare(
                 "SELECT COALESCE(SUM(budget),0) FROM {$wpdb->prefix}six_client_services WHERE client_id=%d AND status='active'",$cl->ID)));
             $total_avg_health += $h; $health_count++;
+            $month_total += $mp['total']; $month_done += $mp['done']; $month_waiting += $mp['waiting'];
+            /* Behind means there is a published plan for this month with
+               work still open in it. A client with no plan is not behind;
+               they are a client with no plan, which is a different job. */
+            if ($mp['total'] > 0 && $mp['done'] < $mp['total']) $month_behind++;
             $clients_attention[] = array('id'=>$cl->ID,'name'=>$cl->display_name,'email'=>$cl->user_email,
-                'health'=>$h,'services'=>$sc,'mrr'=>$mr,'attention'=>$h<75||($mr==0&&count($sc)>0));
+                'health'=>$h,'month'=>$mp,'services'=>$sc,'mrr'=>$mr,
+                'attention'=>$h<75||($mr==0&&count($sc)>0));
         }
         $avg_health = $health_count ? round($total_avg_health/$health_count) : 0;
-        usort($clients_attention, function($a,$b){ return $a['health'] <=> $b['health']; }); // lowest health first
+        $month_pct  = $month_total > 0 ? (int) round($month_done / $month_total * 100) : null;
+        /* Least finished first, and a client with no plan for this month
+           sorts last rather than reading as 0% done. */
+        usort($clients_attention, function($a,$b){
+            $pa = $a['month']['pct']; $pb = $b['month']['pct'];
+            if ($pa === null && $pb === null) return $a['health'] <=> $b['health'];
+            if ($pa === null) return 1;
+            if ($pb === null) return -1;
+            return $pa <=> $pb;
+        });
 
         // Today's meetings from Google Calendar
         $today_meetings = array();
@@ -472,11 +496,16 @@ $mcc_configured = ! empty( get_option('six_gads_refresh_token') ) && ! empty( ge
                 <?php elseif(!$gcal_token):?><div class="six-stat-trend" style="color:var(--warning)"><a href="?tab=calendar" style="color:var(--warning)">Connect Calendar</a></div><?php endif;?>
             </div>
             <div class="six-stat-card green">
-                <div class="six-stat-label">Avg Health Score</div>
-                <div class="six-stat-val"><?php echo $avg_health;?>%</div>
-                <?php $attention_ct=count(array_filter($clients_attention,function($c){ return $c['health'] < 50; })); if($attention_ct>0):?>
-                <div class="six-stat-trend" style="color:var(--danger)">↓ <?php echo $attention_ct;?> critical</div>
-                <?php else:?><div class="six-stat-trend up">↑ Healthy</div><?php endif;?>
+                <div class="six-stat-label">This Month's Tasks</div>
+                <?php if($month_total>0): ?>
+                <div class="six-stat-val"><span style="color:var(--success)"><?php echo number_format($month_done);?></span><span style="color:var(--text3)">/<?php echo number_format($month_total);?></span></div>
+                <?php if($month_behind>0):?>
+                <div class="six-stat-trend" style="color:var(--warning)"><?php echo $month_behind;?> client<?php echo $month_behind>1?'s':'';?> with work still open</div>
+                <?php else:?><div class="six-stat-trend up">↑ This month is clear</div><?php endif;?>
+                <?php else: ?>
+                <div class="six-stat-val" style="color:var(--text3)">—</div>
+                <div class="six-stat-trend" style="color:var(--text3)">No plan published for this month</div>
+                <?php endif; ?>
             </div>
             <div class="six-stat-card" style="border-color:rgba(135,129,186,0.3)">
                 <div class="six-stat-label">AI Requests</div>
@@ -503,12 +532,13 @@ $mcc_configured = ! empty( get_option('six_gads_refresh_token') ) && ! empty( ge
                     <div style="padding:40px;text-align:center;color:var(--text3)">No clients assigned. Go to WP Admin → 6ix Portal → Assign Advisors.</div>
                 <?php else:?>
                 <table class="six-table">
-                    <thead><tr><th>Client</th><th>Health</th><th>Services</th><th>MRR</th><th>Action</th></tr></thead>
+                    <thead><tr><th>Client</th><th>This month's tasks</th><th>Services</th><th>MRR</th><th>Action</th></tr></thead>
                     <tbody>
                     <?php foreach($clients_attention as $cl):
                         $h=$cl['health'];
-                        $hc=$h>=75?'high':($h>=50?'med':'low');
-                        $dot_col=$h>=75?'var(--success)':($h>=50?'var(--warning)':'var(--danger)');
+                        $mp=$cl['month'];
+                        $mpct=$mp['pct'];
+                        $dot_col=$mpct===null?'var(--text3)':($mpct>=100?'var(--success)':($mpct>=50?'var(--warning)':'var(--danger)'));
                         $svc_ct=count($cl['services']);
                     ?>
                     <tr>
@@ -526,10 +556,20 @@ $mcc_configured = ! empty( get_option('six_gads_refresh_token') ) && ! empty( ge
                             </div>
                         </td>
                         <td>
-                            <span class="six-health <?php echo $hc;?>" style="display:inline-flex;align-items:center;gap:5px">
+                            <?php if($mpct===null): ?>
+                            <span style="font-size:11px;color:var(--text3)">No plan this month</span>
+                            <?php else: ?>
+                            <span style="display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums">
                                 <span style="width:8px;height:8px;border-radius:50%;background:<?php echo $dot_col;?>;display:inline-block"></span>
-                                <?php echo $h;?>%
+                                <strong style="color:var(--success)"><?php echo (int)$mp['done'];?></strong><span style="color:var(--text3)">/<?php echo (int)$mp['total'];?></span>
                             </span>
+                            <div style="font-size:11px;color:var(--text3);margin-top:2px">
+                                Month <?php echo (int)$mp['month'];?><?php
+                                if($mp['waiting']) echo ' &middot; <span style="color:var(--warning)">'.(int)$mp['waiting'].' with the client</span>';
+                                elseif($mp['done'] < $mp['total'] && $mp['days_left'] !== null) echo ' &middot; '.(int)$mp['days_left'].' days left';
+                                ?>
+                            </div>
+                            <?php endif; ?>
                         </td>
                         <td>
                             <?php if($svc_ct===0): ?>
@@ -545,7 +585,11 @@ $mcc_configured = ! empty( get_option('six_gads_refresh_token') ) && ! empty( ge
                         </td>
                         <td><?php echo $cl['mrr']>0?'$'.number_format($cl['mrr'],0):'—';?></td>
                         <td>
-                            <?php if($h<50): ?>
+                            <?php /* The button follows the column beside it. It used to follow
+                                     the health score, so once this column became the month's
+                                     tasks a client at 2 of 20 could sit under a quiet "View"
+                                     while one at 20 of 20 was flagged for review. */
+                            if($mpct!==null && $mpct<50): ?>
                                 <a href="?tab=clients&client=<?php echo $cl['id'];?>" class="six-btn six-btn-primary six-btn-sm" style="background:var(--pink)">Review</a>
                             <?php else: ?>
                                 <a href="?tab=clients&client=<?php echo $cl['id'];?>" class="six-btn six-btn-ghost six-btn-sm">View</a>

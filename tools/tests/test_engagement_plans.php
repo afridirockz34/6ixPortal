@@ -27,6 +27,7 @@ $api  = file_get_contents( dirname( __DIR__, 2 ) . '/portal/class-profile-api.ph
 $mcp  = file_get_contents( dirname( __DIR__, 2 ) . '/portal/class-mcp-server.php' );
 $skl  = dirname( __DIR__, 2 ) . '/.claude/skills/';
 $plans = file_get_contents( $skl . 'seo-strategy-builder/references/engagement-plans.md' );
+$assembly = file_get_contents( $skl . 'seo-strategy-builder/references/document-assembly.md' );
 
 // ── The advisor chooses it at setup ──────────────────────────────────────
 check( 'the activation wizard asks how long the plan is',
@@ -68,6 +69,34 @@ check( 'with the rule that an extra must not decide whether they rank',
 	strpos( $plans, 'load-bearing for results is not a' ) !== false );
 check( 'and neighbourhood pages are the third of them',
 	strpos( $plans, '### Micro geo-location pages' ) !== false );
+
+// ── GMB posting is a rate, so it differs between the plans ───────────────
+// Everything else in the foundation is a finite job and both plans get all
+// of it. Posting is the exception, and the one the client set himself.
+check( 'the comparison table carries the posting cadence',
+	strpos( $plans, 'Weekly (4 a month)' ) !== false
+	&& strpos( $plans, 'Fortnightly (2 a month)' ) !== false );
+check( 'and says why posting is the foundation item that differs',
+	strpos( $plans, 'Posting is a rate, and a rate has' ) !== false );
+check( 'the month table states the cadence rather than leaving it per month',
+	strpos( $assembly, '**One post a week**' ) !== false
+	&& strpos( $assembly, '**One post a fortnight**' ) !== false );
+check( 'it starts at full rate in month one',
+	strpos( $assembly, 'Every month, month one included' ) !== false,
+	'ramping it leaves month one with the thinnest visible deliverable in the plan' );
+// The example outranks the rule: a model copies the worked table far more
+// faithfully than it follows the prose above it. The twelve-month rows used
+// to ramp — 1 post, then 2 — so both are checked here, not just the text.
+// Scoped to the month rows: "2 posts" is correct in the cadence table above
+// them, and an assertion that banned the string outright failed on that.
+preg_match_all( '/^\| \d+ \|.*$/m', $assembly, $month_rows );
+$month_rows = implode( "\n", $month_rows[0] );
+check( 'and the worked example months follow it',
+	strpos( $month_rows, 'Start posting: 4 posts.' ) !== false
+	&& strpos( $month_rows, '**GMB:** 4 posts.' ) !== false
+	&& strpos( $month_rows, '1 post this month' ) === false
+	&& strpos( $month_rows, '**GMB:** 2 posts.' ) === false,
+	'the month rows ramped from 1 to 2 while the rule says 4 every month' );
 check( 'at a count set by how much real local detail exists, not by the map',
 	strpos( $plans, 'Twelve to sixteen, not forty' ) !== false );
 check( 'with the one condition that stops a doorway page being written',
