@@ -54,19 +54,15 @@ informational, then comparison, then authority.
 
 Every column, every row. No blanks.
 
-**One optional column: `CPC`.** Ahrefs Keywords Explorer gives it, and it is
-what `scripts/traffic_value.py` needs to work out what the traffic this plan
-targets would cost to buy through Google Ads — the figure the objectives
-section uses to answer "what am I getting for thirty thousand dollars". Leave
-it out and there is simply no cost figure; do not estimate one by hand.
-
-| # | Keyword | Intent | Est. MSV | CPC | Difficulty | Priority | Target Page |
-|---|---|---|---|---|---|---|---|
-| 1 | custom hoodies | Commercial | 2,300 | $2.80 | Low | 1 | Service Page |
-
-A keyword with no CPC is **skipped and counted**, never scored as free —
-treating it as zero drags the average down and makes the plan look cheaper
-to buy than it is, which is an error in the direction that flatters us.
+**No CPC column.** The objectives section answers "what am I getting for
+thirty thousand dollars" with one figure, and that figure is Ahrefs'
+`org_cost` from `site-explorer-metrics` — what the site's organic traffic
+would cost to buy through Google Ads — not anything added up from this table.
+Per-keyword click prices in a client table invite exactly the arithmetic we
+are not allowed to do: multiply a CPC by a volume and it has become a revenue
+projection in all but name. One figure, computed by Ahrefs, in the one place
+it belongs. See `references/document-assembly.md`, "What the objectives have
+to be worth".
 
 ### Where they rank today — the column that has to be right
 

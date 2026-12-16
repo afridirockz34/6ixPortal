@@ -409,49 +409,48 @@ Not here.
 
 The table above is honest and it is **underwhelming**, and the client said
 so plainly: a business owner looking at a year and thirty thousand dollars
-does not settle for *45 search terms on page one*. Four things fix that,
-and none of them is a bigger number.
+does not settle for *45 search terms on page one*.
 
-**1. Say what the keywords are worth, not just how many.** *45 keywords on
-page one* is a count. *45 of the keywords your buyers actually use, worth an
-estimated 12,400 searches a month between them* is the same fact doing its
-job. Every objective that counts keywords carries the volume behind them.
+Four things change, and none of them is a bigger number.
 
-**2. Price the result against the only alternative they know.** A business
-owner has a number for what a click costs, because Google Ads sold them
-one. So: the keywords in the plan carry an estimated CPC, and the objectives
-section states what buying that traffic would cost per month at the
-positions we are going after.
+#### 1. A fourth column: by month three
 
-> Reaching page one for the keywords in this plan is worth an estimated
-> 1,900 visits a month. Buying those same visits through Google Ads, at the
-> advertised cost per click for these keywords, would run to approximately
-> $7,400 a month.
+| What we measure | Today | By month 3 | By month 12 |
+|---|---|---|---|
 
-**Do not write that figure by hand. Compute it:**
+The year reads as twelve months of waiting because the plan is ordered by
+how a site gets built. **A client who sees nothing until month six will not
+reach month six.** So the table commits to a figure at ninety days as well
+as at twelve months, and the first ninety days are ordered to produce it:
+the page-two keywords that need one push, the Business Profile work that
+shows on a phone in week one, the pages that already rank and are one
+rewrite from better.
 
-```bash
-python scripts/traffic_value.py keywords.csv --clicks 300 --priority 1
-```
+Month three is a real commitment, not a staging post. Pick figures the plan
+can actually reach, and if a row cannot move by month three, write `—` and
+say why in the sentence underneath. A dash is honest. An invented interim
+number is the ranking problem again.
 
-It reads the keyword set's own `CPC` column, weights it by search volume so
-one obscure expensive keyword cannot set the price for the whole plan,
-multiplies by the click target already in the objectives table, and prints
-the sentence to use. A money figure is the number a client takes to their
-accountant, and this repository has already shipped a ranking nobody
-measured — the same mistake with a dollar sign on it is worse.
+#### 2. Quality keywords, and the volume behind them
 
-Rules on that figure, and they are not optional:
-- It is **estimated**, labelled, rounded, and sourced to Ahrefs CPC.
-- It is **what the traffic would cost to buy**, never revenue, never leads,
-  never a return. That line is in `house-standards.md` §12 and this does not
-  cross it: the cost of a click is a market price, not a projection about
-  their business.
-- It is stated once, in this section. Not in the summary as well.
+**Never "search terms". Never a bare count.** The row names what kind of
+keyword it is and carries the demand behind it:
 
-**3. Separate the keywords that earn from the keywords that count.** A plan
-that quietly pads its target with easy terms is a plan that reports well and
-sells nothing. So say the split out loud:
+| Weak | Write |
+|---|---|
+| Search terms ranking on page one | **Quality keywords on page one** — commercial searches, with the monthly demand behind them |
+| 45 | **45**, worth an estimated 12,400 searches a month between them |
+| Keywords tracked | **Keywords we are competing for** |
+| Average position | **Where you sit for the keywords that matter** |
+
+"Quality" is doing real work there, not decoration — it is the claim that
+these are keywords somebody uses when they are ready to buy, and point 3 is
+how we keep that claim honest.
+
+#### 3. Say the split before the client finds it
+
+A plan that quietly pads its target with easy keywords reports well and
+sells nothing. So say the ratio out loud, in the sentence under the table:
 
 > Of the 45, around 38 are commercial keywords — somebody looking to place
 > an order. The rest are easier, lower-competition terms that move early and
@@ -459,19 +458,70 @@ sells nothing. So say the split out loud:
 
 Saying it first is the whole trick. A client who finds a padded list
 themselves stops trusting the list; a client who was told the ratio reads it
-as planning.
+as planning. **Roughly 10–15% easy keywords is the honest band** — enough to
+show movement in the first quarter, not enough to carry the result.
 
-**4. Front-load something that moves.** The year reads as twelve months of
-waiting because the plan is ordered by how a site gets built. Order the
-first ninety days by what shows movement instead: the page-two keywords that
-need one push, the Business Profile work that shows on a phone in week one,
-the pages that already rank and are one rewrite from better. State in the
-objectives which of them is expected to move by month three — a client who
-sees nothing until month six will not reach month six.
+#### 4. The one figure that answers "what am I getting for this"
 
-Those four together are why the objectives section is a table and nothing
-else: once each row carries volume, value and intent, there is no room for a
-chart of the same seven numbers.
+A business owner has one price for a click, because Google Ads sold them
+one. Ahrefs already computes it, so we do not:
+
+```bash
+python scripts/traffic_value.py --today 1306 --rival 1830000 \
+    --rival-name "T-Shirt Elephant" --client-name "donkeytees.ca"
+```
+
+`site-explorer-metrics` returns `org_cost` — what a site's current organic
+traffic would cost to buy through Google Ads, **in cents**. Run it for the
+client and for one named competitor. That is the whole calculation.
+
+> The visits donkeytees.ca gets from Google today would cost about $13 a
+> month to buy through Google Ads. T-Shirt Elephant's would cost about
+> $18,500. That gap is what this plan goes after.
+
+**Keep it that simple.** The client asked for no complicated numbers, and
+he is right twice: a figure we computed is a figure we have to defend, and a
+figure Ahrefs computed is one he can check in Ahrefs.
+
+Rules on it, and they are not optional:
+- **A cost to buy. Never worth, earns, returns, or a lead count.** That line
+  is in `seo-content-production/references/house-standards.md` §12, and this
+  does not cross it: the price of a click is what an auction charges, not a
+  projection about their business.
+- Estimated, labelled, rounded. `check_strategy_doc.py` fails the document
+  otherwise.
+- **Once**, here. Not in the summary as well.
+
+#### What the section reads like when all four land
+
+> ## 13. Twelve-month objectives
+>
+> | What we measure | Today | By month 3 | By month 12 |
+> |---|---|---|---|
+> | Quality keywords on page one | 12 | 22 | 45 |
+> | Keywords we are competing for | 14 | 45 | 120 |
+> | Where you sit for the keywords that matter | 22.9 | 18.0 | 12.0 |
+> | Visits from Google search | 201/mo | 280/mo | 500/mo |
+> | Map points in the local pack | 5 of 49 | 9 of 49 | 18 of 49 |
+> | Pages built around a researched keyword | 27 | 38 | 68 |
+>
+> The 45 are worth an estimated 12,400 searches a month between them. Around
+> 38 are commercial keywords — somebody looking to place an order. The rest
+> are easier terms that move early and show the work is landing before the
+> competitive ones do.
+>
+> The visits donkeytees.ca gets from Google today would cost about $13 a
+> month to buy through Google Ads. T-Shirt Elephant's would cost about
+> $18,500. That gap is what this plan goes after.
+>
+> These are goals, not guarantees. Google decides what it shows, and your
+> competitors are working too. What we commit to is the work in this
+> document, the measurement that shows whether it is landing, and telling
+> you plainly which parts are and which are not.
+
+Six rows, four columns, three sentences. No chart — once each row carries a
+month-three figure and the demand behind it, there is nothing a bar chart of
+the same numbers adds.
 
 ---
 

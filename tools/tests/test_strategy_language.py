@@ -19,6 +19,7 @@ not read.
 
     python tools/tests/test_strategy_language.py
 """
+import re
 import subprocess
 import sys
 import tempfile
@@ -1431,8 +1432,7 @@ check("the GMB grid has to have a map behind it",
 
 check("the objectives have to be worth something",
       "What the objectives have to be worth" in DA
-      and "would run to approximately" in DA
-      and "never revenue, never leads" in DA,
+      and "Never worth, earns, returns, or a lead count" in DA,
       "a count of keywords is not a return on thirty thousand dollars")
 
 
@@ -1603,56 +1603,62 @@ check("the benchmark's own cost sentence is not flagged",
       + bm_out[:400])
 
 # ── The script that produces the figure ──────────────────────────────────
-import csv as _csv
-KW = TMP / "kw-value.csv"
-with KW.open("w", newline="", encoding="utf-8") as fh:
-    w = _csv.writer(fh)
-    w.writerow(["#", "Keyword", "Intent", "Est. MSV", "CPC", "Difficulty", "Priority", "Target Page"])
-    w.writerow(["1", "custom hoodies", "Commercial", "2300", "2.80", "Low", "1", "Service Page"])
-    w.writerow(["2", "custom hats canada", "Commercial", "1300", "1.95", "Low", "1", "Service Page"])
-    w.writerow(["3", "embroidery machine", "Informational", "5100", "", "Low", "3", "Blog Post"])
-    # Priority 1 AND no CPC — the row that exercises the skip. With it at
-    # priority 3 the priority filter caught it first and the no-CPC branch
-    # was never reached, so the assertion below tested nothing.
-    w.writerow(["4", "corporate polos", "Commercial", "900", "", "Low", "1", "Service Page"])
-
+#
+# It no longer computes anything. Ahrefs' site-explorer-metrics already
+# returns org_cost — what a site's organic traffic would cost to buy
+# through Google Ads — and the client asked for no complicated numbers.
+# A figure we computed is one we have to defend; a figure Ahrefs computed
+# is one he can check in Ahrefs.
 VALUE = REPO / ".claude/skills/seo-strategy-builder/scripts/traffic_value.py"
-r = subprocess.run([sys.executable, str(VALUE), str(KW), "--clicks", "300", "--priority", "1"],
+r = subprocess.run([sys.executable, str(VALUE), "--today", "1306", "--rival", "1830000",
+                    "--rival-name", "T-Shirt Elephant", "--client-name", "donkeytees.ca"],
                    capture_output=True, text=True)
 out = r.stdout + r.stderr
 check("the value script runs", r.returncode == 0, out[:400])
-check("  it weights the CPC by volume, not a flat average",
-      "Volume-weighted CPC" in out and "$2.49" in out,
-      "(2300*2.80 + 1300*1.95) / 3600 = 2.493; a flat average would be 2.375\n" + out)
-check("  it rounds the cost rather than claiming cents",
-      "$750 a month" in out, out)
-check("  it names the keywords it had no CPC for",
-      "Skipped, no CPC" in out,
-      "counting them as free makes the plan look cheaper to buy than it is")
-check("  and it writes the sentence as a cost",
-      "would cost approximately" in out and "never as a return" in out)
+check("  it reads org_cost as cents",
+      "$13 a month" in out,
+      "1306 cents is $13.06, and that is the field's unit\n" + out)
+check("  it rounds the competitor hard",
+      "$18,500" in out, "nobody can defend the cents on an auction estimate\n" + out)
+check("  it writes the comparison as a cost",
+      "would cost about" in out and "That gap is what this plan goes after" in out)
+check("  and it repeats the rule it must not break",
+      "Never worth, earns, returns, or a lead count" in out)
 
-r2 = subprocess.run([sys.executable, str(VALUE), str(KW), "--clicks", "300"],
-                    capture_output=True, text=True)
-check("without --priority it counts every keyword that has a CPC",
-      "Keywords counted:        2" in (r2.stdout + r2.stderr)
-      and "Skipped, no CPC:         2" in (r2.stdout + r2.stderr), r2.stdout[:400])
-
-NOCPC = TMP / "kw-nocpc.csv"
-NOCPC.write_text("#,Keyword,Est. MSV,Priority\n1,custom hoodies,2300,1\n", encoding="utf-8")
-r3 = subprocess.run([sys.executable, str(VALUE), str(NOCPC), "--clicks", "300"],
-                    capture_output=True, text=True)
-check("a set with no CPC column refuses rather than guessing",
-      r3.returncode != 0 and "No CPC column" in (r3.stdout + r3.stderr),
-      "a cost figure is not something to estimate by hand")
+r2 = subprocess.run([sys.executable, str(VALUE), "--today", "1306"], capture_output=True, text=True)
+check("a competitor is optional", r2.returncode == 0 and "$13 a month" in r2.stdout)
 
 DA2 = (REPO / ".claude/skills/seo-strategy-builder/references/document-assembly.md").read_text(encoding="utf-8")
+DA2F = re.sub(r"\s+", " ", DA2)   # the file is hard-wrapped; prose assertions read it flat
 check("the contract sends the model to the script, not to its own arithmetic",
-      "Do not write that figure by hand" in DA2 and "traffic_value.py" in DA2)
-KS2 = (REPO / ".claude/skills/seo-strategy-builder/references/keyword-strategy.md").read_text(encoding="utf-8")
-check("and the keyword set documents the CPC column",
-      "One optional column: `CPC`" in KS2
-      and "never scored as free" in KS2)
+      "traffic_value.py" in DA2 and "Ahrefs already computes it, so we do not" in DA2F)
+
+# ── The four things the client asked the objectives to become ────────────
+check("1. the table commits to a figure at month three",
+      "| What we measure | Today | By month 3 | By month 12 |" in DA2
+      and "will not reach month six" in DA2F,
+      "the year read as twelve months of waiting")
+check("   and a row that cannot move by then says so rather than inventing one",
+      "A dash is honest" in DA2F)
+check("2. quality keywords, never search terms",
+      'Never "search terms". Never a bare count' in DA2
+      and "Quality keywords on page one" in DA2F)
+check("   with the demand behind them on the same row",
+      "worth an estimated 12,400 searches a month between them" in DA2F)
+check("3. the commercial split is stated before the client finds it",
+      "Say the split before the client finds it" in DA2
+      and "10\u201315% easy keywords is the honest band" in DA2F)
+check("4. the value figure is Ahrefs' own, not ours",
+      "Ahrefs already computes it, so we do not" in DA2F
+      and "org_cost" in DA2 and "in cents" in DA2)
+check("   and it is a cost, never a return",
+      "A cost to buy. Never worth, earns, returns, or a lead count" in DA2F)
+check("the section is shown written out, not only described",
+      "What the section reads like when all four land" in DA2
+      and "Six rows, four columns, three sentences" in DA2F,
+      "the example outranks the rule")
+check("and it still carries no chart",
+      "No chart \u2014 once each row carries" in DA2F)
 
 print()
 print(f"Passed: {passed}  Failed: {failed}")

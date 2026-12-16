@@ -1540,9 +1540,8 @@ def find_unsourced_positions(text: str):
 #
 # A fabricated money figure is worse than the fabricated ranking this file
 # already refuses: it is the number a client takes to their accountant.
-# scripts/traffic_value.py computes it from the keyword set's own CPC
-# column, and these checks refuse a claim that does not carry the words
-# making it checkable.
+# scripts/traffic_value.py prints it from Ahrefs' own org_cost, and these
+# checks refuse a claim that does not carry the words making it checkable.
 
 MONEY = re.compile(r"(?<![\w.])\$\s?\d[\d,]*(?:\.\d+)?(?:\s?[kKmM]\b)?")
 
@@ -2408,8 +2407,8 @@ def main():
             print("       to buy through Google Ads. That is a market price. They may not")
             print("       say what it is worth, earns or returns \u2014 those are projections")
             print("       about the client's business and we do not make them.")
-            print("       scripts/traffic_value.py computes the figure from the keyword")
-            print("       set's own CPC column, so it is not one to write by hand.")
+            print("       scripts/traffic_value.py prints the figure from Ahrefs'")
+            print("       own org_cost, so it is not one to write by hand.")
             failures += 1
         elif had_money:
             print("\n[OK] The cost comparison is framed as a price, not a return")
