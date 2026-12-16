@@ -16,7 +16,9 @@ wp-config.php
 debug.log
 
 # Python bytecode — the skills' scripts are run directly, and a committed
-.pyc goes stale against the .py beside it.
+# .pyc goes stale against the .py beside it. (The second line of this comment
+# was missing its #, so git was reading ".pyc goes stale against the .py
+# beside it." as two ignore patterns.)
 __pycache__/
 *.pyc
 
@@ -46,4 +48,14 @@ composer.lock
 # repo is the theme plus the skills, not a document store. The skills write
 # here; the finished document goes to the client and to their portal via
 # save_client_artifact.
+#
+# `out/` alone was not enough: a preview written to the repo root was
+# committed and would have been deployed to the live site over SFTP, where a
+# client's strategy sits at a guessable URL. The name patterns below catch a
+# deliverable wherever it lands.
 out/
+/*-strategy*.md
+/*-audit*.md
+/*-audit*.html
+/*-draft*.md
+/*-report*.html
