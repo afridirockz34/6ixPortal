@@ -320,6 +320,27 @@ def find_spelling_slips(text: str):
     return sorted(seen.items())
 
 
+# The client's words: "instead of using 'search term' use keywords". It is
+# the word he uses himself and the word Ahrefs, Search Console and every
+# other screen he looks at uses. "Search term" is a Google Ads label that
+# means something slightly different, and a report that mixes the two makes
+# the reader wonder which one it means.
+WORD_CHOICE = (
+    (re.compile(r"\bsearch terms\b", re.I), "keywords"),
+    (re.compile(r"\bsearch term\b", re.I), "keyword"),
+)
+
+
+def find_word_choice(text: str):
+    """House wording that is a decision, not a preference."""
+    out = []
+    for pattern, want in WORD_CHOICE:
+        m = pattern.search(text)
+        if m:
+            out.append((m.group(0), want))
+    return out
+
+
 def strip_markup(text: str) -> str:
     """
     HTML to the words a reader actually sees.
@@ -817,6 +838,194 @@ def find_opening_problems(data):
             if not str(r.get("priority") or "").strip():
                 out.append((f'"{action[:40]}" has no priority',
                             "Critical / High / Medium / Low"))
+    return out
+
+
+# ── One fact, one home ────────────────────────────────────────────────────
+#
+# Rule 0 governs a sentence. It cannot see that the same finding has been
+# told three times in three different blocks, which is what "a lot of
+# repetitive information" actually meant.
+#
+# The audit grew a block per idea and never lost one. A weakness called
+# "Technical and on-page" ends up in the scorecard as a graded row, again as
+# a narrative `sections` entry with a finding and a recommendation, and a
+# third time as a `checks` group with a lede, a verdict and five items. All
+# three are accurate. The reader meets the same problem three times and
+# concludes, correctly, that the document is padded.
+#
+# So each fact gets one home, chosen by what the reader does with it:
+#
+#   a score      → the scorecard. Once. The gauge is its total, not a repeat.
+#   a finding    → its check, next to the evidence that makes it checkable.
+#   an action    → the recommendations table. Once.
+#   a figure     → wherever it is first stated, and nowhere after.
+#
+# `sections` is what is left over from the structure before the check block,
+# and it is the block that duplicates. It survives only for a finding with
+# no check and no scorecard row behind it.
+
+def _norm_subject(s):
+    """
+    A heading reduced to the subject it is about, for comparison.
+
+    "Technical and on-page", "Technical / on-page" and "On-page" are one
+    subject written three ways, and a check that only matched them exactly
+    would miss every real case.
+    """
+    s = re.sub(r"[^a-z0-9 ]+", " ", str(s).lower())
+    s = re.sub(r"\b(?:and|the|a|an|of|for|your|our|seo)\b", " ", s)
+    return " ".join(sorted(set(w for w in s.split() if len(w) > 2)))
+
+
+def _subjects_overlap(a, b):
+    """True when two headings are about the same thing."""
+    sa, sb = set(_norm_subject(a).split()), set(_norm_subject(b).split())
+    if not sa or not sb:
+        return False
+    return sa <= sb or sb <= sa
+
+
+SPELLED = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
+           "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+           "eleven": "11", "twelve": "12", "thirteen": "13", "fourteen": "14",
+           "fifteen": "15", "sixteen": "16", "seventeen": "17",
+           "eighteen": "18", "nineteen": "19", "twenty": "20"}
+
+
+def _tile_figures(s):
+    """
+    Every measurement in a string, as comparable tokens.
+
+    "3.2s" and "3.2 seconds" are one figure. So are "4" and "Four". A unit is
+    dropped, because the tile writes "3.2s" where the prose writes "3.2
+    seconds" and they are the same reading either way.
+    """
+    s = str(s).lower()
+    for word, digit in SPELLED.items():
+        s = re.sub(rf"\b{word}\b", digit, s)
+    out = set()
+    for m in re.finditer(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)", s):
+        out.add(m.group(1).replace(",", "").rstrip("0").rstrip(".")
+                if "." in m.group(1) else m.group(1).replace(",", ""))
+    return out
+
+
+def _action_key(s):
+    """An action reduced to its content words, so two phrasings match."""
+    s = re.sub(r"[^a-z0-9 ]+", " ", str(s).lower())
+    stop = {"the", "a", "an", "and", "or", "to", "of", "for", "on", "in", "with",
+            "your", "our", "we", "would", "will", "every", "each", "all", "that",
+            "this", "it", "is", "are", "be", "add", "set", "up"}
+    return frozenset(w for w in s.split() if len(w) > 3 and w not in stop)
+
+
+def find_restated_findings(data):
+    """
+    Returns a list of (problem, remedy) for a fact told in more than one block.
+
+    Advisory, and in the PASS gate. None of it stops the report rendering —
+    it reads padded, which is the complaint, not broken.
+    """
+    out = []
+    sections = data.get("sections") or []
+    scorecard = data.get("scorecard") or []
+    groups = data.get("checks") or []
+
+    # 1. A narrative section about a subject that already has a graded row or
+    #    a check group. This is the big one: it is most of `sections`.
+    for sec in sections:
+        if not isinstance(sec, dict):
+            continue
+        heading = str(sec.get("category") or sec.get("title") or "").strip()
+        if not heading:
+            continue
+        for row in scorecard:
+            if isinstance(row, dict) and _subjects_overlap(heading, row.get("category")):
+                out.append((
+                    f'"{heading}" is both a scorecard row and a section of its own',
+                    "the scorecard row carries the grade and the verdict; delete the "
+                    "section and put its evidence in a check under that category"))
+                break
+        else:
+            for g in groups:
+                if isinstance(g, dict) and _subjects_overlap(heading, g.get("group")):
+                    out.append((
+                        f'"{heading}" is told twice — as a section and as the '
+                        f'"{g.get("group")}" check group',
+                        "the check group is the one with the evidence under it. Delete "
+                        "the section; a finding worth stating is worth a check"))
+                    break
+
+    # 2. The same action in the recommendations table and in a section's
+    #    teaser. The table is the one a reader can scan.
+    recs = data.get("recommendations") or {}
+    rows = recs.get("rows") if isinstance(recs, dict) else recs
+    rec_keys = {}
+    for r in rows or []:
+        if isinstance(r, dict) and r.get("action"):
+            rec_keys[_action_key(r["action"])] = str(r["action"])
+    for sec in sections:
+        if not isinstance(sec, dict) or not sec.get("teaser"):
+            continue
+        key = _action_key(sec["teaser"])
+        if not key:
+            continue
+        for rk, action in rec_keys.items():
+            if rk and (key <= rk or rk <= key or len(key & rk) >= 3):
+                out.append((
+                    f'"{str(sec["teaser"])[:52]}…" is already a recommendation row '
+                    f'("{action[:40]}")',
+                    "one list of actions, not an action repeated beside every finding"))
+                break
+
+    # 3. A stat tile repeating a figure the summary prose already states.
+    #    A tile exists to carry a figure the prose does NOT, so the reader
+    #    gets two things from one page instead of the same thing twice.
+    #
+    #    This uses its own figure extraction rather than Rule 0's. Rule 0
+    #    counts facts in a sentence and deliberately ignores small numbers —
+    #    "one of the four" is not a measurement. A tile is nothing BUT a
+    #    measurement, so here a 4 beside "in the top three" is the same figure
+    #    as "Four of those sit in the top three", and that is the pair the
+    #    client was reading twice. Tiles are short, so this is cheap to scan
+    #    and has little to trip over.
+    summary = data.get("summary") or []
+    if isinstance(summary, str):
+        summary = [summary]
+    prose_figs = _tile_figures(" ".join(str(s) for s in summary))
+    for tile in data.get("headlines") or []:
+        if not isinstance(tile, dict):
+            continue
+        for fig in _tile_figures(str(tile.get("value", ""))):
+            if fig in prose_figs:
+                out.append((
+                    f'the tile "{fig} — {str(tile.get("label", ""))[:38]}" repeats a '
+                    f'figure the executive summary already states',
+                    "a tile carries a figure the prose does not, or the prose says "
+                    "what the tile's figure means and drops the number"))
+                break
+
+    # 4. The same verdict sentence on a scorecard row and on its check group.
+    for row in scorecard:
+        if not isinstance(row, dict) or not row.get("verdict"):
+            continue
+        rv = _action_key(row["verdict"])
+        if len(rv) < 3:
+            continue
+        for g in groups:
+            if not isinstance(g, dict) or not g.get("verdict"):
+                continue
+            if not _subjects_overlap(row.get("category"), g.get("group")):
+                continue
+            gv = _action_key(g["verdict"])
+            if gv and len(rv & gv) >= max(3, min(len(rv), len(gv)) - 1):
+                out.append((
+                    f'the verdict on "{row.get("category")}" is the same sentence in '
+                    f'the scorecard and under the "{g.get("group")}" checks',
+                    "the scorecard says where it stands; the check group says what "
+                    "the evidence under it shows. Write the second one"))
+                break
     return out
 
 
@@ -1321,6 +1530,16 @@ def main():
             print(f"    → {remedy}")
         print()
 
+    # ── The same finding in three places ─────────────────────────────────
+    restated = find_restated_findings(data) if suffix == ".json" else []
+    if restated:
+        print("REVIEW — the same thing is said in more than one block")
+        print("  (see references/report-template.md, 'What each block has to earn'):")
+        for problem, remedy in restated:
+            print(f"  {problem}")
+            print(f"    → {remedy}")
+        print()
+
     # ── The rank grid ────────────────────────────────────────────────────
     grid_bad, grid_soft = check_local_grid(data) if suffix == ".json" else ([], [])
     for rows, label in ((grid_bad, "the local section is missing its rank grid"),
@@ -1331,6 +1550,13 @@ def main():
         for problem, remedy in rows:
             print(f"  {problem}")
             print(f"    → {remedy}")
+        print()
+
+    wording = find_word_choice(text)
+    if wording:
+        print("REVIEW — wording the client asked us to stop using:")
+        for found, want in wording:
+            print(f"  {found} \u2192 {want}")
         print()
 
     slips = find_spelling_slips(text)
@@ -1361,6 +1587,8 @@ def main():
         and not grid_bad
         and not opening
         and not chk_soft
+        and not restated
+        and not wording
         and not voice0
     ):
         print("PASS — no unresolved placeholders, every weakness section has a severity")

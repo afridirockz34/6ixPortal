@@ -105,7 +105,7 @@ def base_audit(**over):
                            "Nothing in it is a projection. Where we couldn't measure "
                            "something, we've said so instead of estimating it."]},
         "health": {"score": 48},
-        "summary": ["Northside Plumbing ranks for 87 search terms in Canada, and four "
+        "summary": ["Northside Plumbing ranks for 87 keywords in Canada, and four "
                     "of them sit in the top three. We'll go after the emergency "
                     "callout searches first, because that's the work you told us is "
                     "most profitable."],
@@ -398,9 +398,88 @@ out = run_checker(base_audit())
 check("a scorecard's denominators are not read as repeated figures",
       not flagged(out, "printed more than twice"), out)
 
+# The example has to demonstrate the restatement, not merely avoid the
+# faults — the model copies this file. Any of Rule 0's connectives counts;
+# pinning the assertion to one literal phrase made a correct rewrite fail.
+SAYS_WHAT_IT_MEANS = ("in other words", "which means", "that means", "so ",
+                      "in short", "the point is", "in practice")
 check("the worked example reads in the new voice",
-      "In other words" in " ".join(example["summary"]),
+      any(c in " ".join(example["summary"]).lower() for c in SAYS_WHAT_IT_MEANS),
       "the example outranks the rule — the model copies this, not the prose")
+
+# ── One fact, one home ──────────────────────────────────────────────────
+#
+# Rule 0 governs a sentence. It cannot see the same finding told in three
+# blocks, which is what the client meant by "a lot of repetitive
+# information". These are the four pairs that produced it.
+print()
+print("-- The same thing said in more than one block --")
+
+dup = base_audit(
+    scorecard=[{"category": "Technical / on-page", "score": 35, "weight": 20,
+                "status": "critical",
+                "verdict": "Page speed and missing meta descriptions on 23 of 41 pages."}],
+    sections=[{"category": "Technical and on-page", "severity": "High",
+               "finding": "23 of 41 indexed pages have no meta description.",
+               "why": "Google writes its own snippet when there is nothing to use.",
+               "teaser": "Rewriting the page titles and meta descriptions is part of "
+                         "the technical work."}])
+out = run_checker(dup)
+check("a weakness section that is already a scorecard row is flagged",
+      flagged(out, "is both a scorecard row and a section of its own"), out)
+check("  and the teaser is named as the recommendation said twice",
+      flagged(out, "is already a recommendation row"), out)
+
+# "Technical and on-page" vs "Technical / on-page" vs "On-page" is one
+# subject written three ways. Matching them exactly would have caught none.
+dup2 = base_audit(scorecard=[], sections=[
+    {"category": "On page", "severity": "High", "finding": "Titles are short."}])
+out = run_checker(dup2)
+check("the same subject spelled differently still matches its check group",
+      flagged(out, "is told twice"), out)
+
+# A tile and the prose beside it sharing a number. Rule 0 ignores small
+# numbers on purpose; a tile is nothing but a measurement, so here they count.
+tiles = base_audit(
+    summary=["Northside Plumbing ranks for 87 keywords in Canada.",
+             "Four of those sit in the top three results.",
+             "On a phone the first thing a visitor sees takes 3.2 seconds to appear.",
+             "So the site does rank, just not for the searches that bring the jobs."],
+    headlines=[{"value": "4", "label": "Keywords in the top three"},
+               {"value": "3.2s", "label": "Before a mobile visitor sees anything"}])
+out = run_checker(tiles)
+check("a tile repeating a figure from the summary prose is flagged",
+      flagged(out, "repeats a figure the executive summary already states"), out)
+check("  a spelled-out number matches its digit",
+      '"4 \u2014 Keywords in the top three"' in out, out)
+check("  and a unit does not hide the match",
+      "3.2 \u2014 Before a mobile visitor sees" in out,
+      'the tile writes "3.2s" where the prose writes "3.2 seconds"\n' + out)
+
+# The fixed worked example is the other half of the three-document rule.
+out = run_checker(example)
+check("the worked example has no restated findings left in it",
+      not flagged(out, "said in more than one block"), out)
+check("  and `sections` is gone from it entirely",
+      "sections" not in example,
+      "a weakness section is a scorecard row told again; the default is none")
+check("  while the finding it carried became checks",
+      any(g.get("group") == "Search visibility" for g in example["checks"]),
+      "two keywords, each with volume, position and the rival's position")
+
+# A report whose tiles carry figures the prose does not is not flagged.
+clean = base_audit(
+    summary=["None of the keywords you rank best for is an emergency-callout "
+             "keyword, which means the most profitable work goes elsewhere."],
+    headlines=[{"value": "87", "label": "Keywords you come up for"}])
+out = run_checker(clean)
+check("a tile carrying a figure the prose does not is left alone",
+      not flagged(out, "repeats a figure"), out)
+
+# And the wording the client asked for by name.
+out = run_checker(base_audit(summary=["You rank for 87 search terms in Canada."]))
+check('"search terms" is flagged where the client asked for "keywords"',
+      flagged(out, "wording the client asked us to stop using"), out)
 
 print()
 print(f"{passed} passed, {failed} failed")

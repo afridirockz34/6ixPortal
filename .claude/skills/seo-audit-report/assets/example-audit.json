@@ -64,17 +64,14 @@
   },
   "summary": [
     "Northside Plumbing comes up on Google for 87 keywords in Canada.",
-    "Four of those sit in the top three results.",
-    "None of the four is an emergency-callout keyword, and emergency callouts are the work Northside Plumbing told us is the most profitable.",
-    "In other words, the site does rank — just not for the searches that bring in the jobs you want most.",
-    "On a phone, the first thing a visitor sees takes 3.2 seconds to appear.",
-    "Google scores the page 34 out of 100 for speed.",
-    "That is slow enough that some people leave before the page has finished drawing, so it costs you visits you have already earned."
+    "None of the ones you rank best for is an emergency-callout keyword, and emergency callouts are the work you told us is the most profitable.",
+    "So the site does rank — just not for the searches that bring in the jobs you want most.",
+    "It is also slow enough on a phone that some people leave before the page has finished drawing, which costs you visits you have already earned."
   ],
   "headlines": [
     {
       "value": "4",
-      "label": "Search terms in the top three",
+      "label": "Keywords in the top three",
       "note": "Of 87 ranked for at all · Ahrefs, Canada",
       "direction": "",
       "good": false
@@ -88,7 +85,7 @@
     },
     {
       "value": "12",
-      "label": "Terms sitting on page two, one step from page one",
+      "label": "Keywords sitting on page two, one step from page one",
       "note": "Ahrefs · 4,120 searches a month between them",
       "direction": "",
       "good": true
@@ -157,7 +154,7 @@
       "score": 35,
       "weight": 20,
       "status": "critical",
-      "verdict": "Page speed and missing meta descriptions on 23 of 41 pages."
+      "verdict": "Slow on a phone, and most pages give Google nothing to put under the title."
     },
     {
       "category": "Domain authority",
@@ -918,6 +915,54 @@
   "anchors_verdict": "Two links in eighty-seven describe the service. The rest give the address or nothing at all, which tells Google nothing about the trade.",
   "checks": [
     {
+      "group": "Search visibility",
+      "score": 30,
+      "lede": "Where you come up for the searches that bring emergency work. You can check any of these by typing the search into Google yourself.",
+      "items": [
+        {
+          "name": "Emergency Plumber Toronto",
+          "state": "fail",
+          "says": "You come up 14th for this one, so a searcher never sees you without scrolling to the second page.",
+          "why": "Somebody searching this has water on the floor and calls the first number they find.",
+          "evidence": {
+            "columns": [
+              "Searches a month",
+              "Where you rank",
+              "First Rank Plumbing"
+            ],
+            "rows": [
+              [
+                "~1,900 (estimated, Ahrefs)",
+                "14",
+                "Top 3"
+              ]
+            ]
+          }
+        },
+        {
+          "name": "Burst Pipe Repair Toronto",
+          "state": "fail",
+          "says": "You do not appear in the first five pages of results for this one at all.",
+          "why": "A search nobody finds you for is the same to your phone as a search nobody makes.",
+          "evidence": {
+            "columns": [
+              "Searches a month",
+              "Where you rank",
+              "First Rank Plumbing"
+            ],
+            "rows": [
+              [
+                "~590 (estimated, Ahrefs)",
+                "Not ranking",
+                "Top 3"
+              ]
+            ]
+          }
+        }
+      ],
+      "verdict": "You told us emergency callouts are the most profitable work you do. These are the two searches that bring it, and both of them go to a competitor."
+    },
+    {
       "group": "On-page",
       "score": 58,
       "lede": "These are the parts of your homepage Google reads before it reads anything else. We've shown you what's on the page now, so you can check each one against your own page source.",
@@ -941,8 +986,31 @@
         {
           "name": "Meta Description",
           "state": "fail",
-          "says": "Your homepage has no meta description, so Google writes its own from whatever text it finds first.",
-          "evidence": "No meta description tag found on the page.",
+          "says": "Your homepage has no meta description, so Google writes its own from whatever text it finds first. 23 of your 41 indexed pages have none either, including drain cleaning and water-heater installation.",
+          "evidence": {
+            "columns": [
+              "Page",
+              "Meta description"
+            ],
+            "rows": [
+              [
+                "Homepage",
+                "None"
+              ],
+              [
+                "Drain cleaning",
+                "None"
+              ],
+              [
+                "Water-heater installation",
+                "None"
+              ],
+              [
+                "All 41 indexed pages",
+                "23 with none"
+              ]
+            ]
+          },
           "why": "The meta description is the grey text under the title in a search result. It doesn't affect ranking, but it's most of what decides whether somebody clicks."
         },
         {
@@ -1043,24 +1111,6 @@
         }
       ],
       "verdict": "The profile itself is in good shape. What's missing is everything on the website that backs it up."
-    }
-  ],
-  "sections": [
-    {
-      "category": "Organic keyword visibility",
-      "title": "The emergency terms go to competitors",
-      "severity": "Critical",
-      "finding": "“Emergency plumber toronto” is searched about 1,900 times a month in Canada. Northside Plumbing comes up 14th for it. “Burst pipe repair toronto” is searched about 590 times a month, and the site does not appear in the first five pages for it at all. First Rank Plumbing is in the top three for both. So the two searches that bring emergency work are going to a competitor.",
-      "why": "Northside Plumbing told us emergency callouts are the most profitable work, and that most inquiries arrive by phone. Somebody searching these terms will call the first number they find. At the moment that number is not yours.",
-      "teaser": "Closing this is a service-page and local-signal problem rather than a content-volume one — it is the first thing the SEO engagement would address, because it is the shortest path to calls."
-    },
-    {
-      "category": "Technical and on-page",
-      "title": "Twenty-three pages have no meta description",
-      "severity": "High",
-      "finding": "23 of 41 indexed pages have no meta description, including the service pages for drain cleaning and water-heater installation.",
-      "why": "Google writes its own snippet when there is nothing to use, and the sentence it picks is the one that decides whether somebody clicks this result or the one above it.",
-      "teaser": "A pass over the indexed pages is part of the technical SEO work and does not depend on anything else being fixed first."
     }
   ],
   "closing": {

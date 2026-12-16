@@ -44,7 +44,7 @@ plausible figure to make the report look complete.
 | `competitors` | The client-vs-competitors line chart | See below |
 | `local` | The Google Business Profile section — the rank grid | Local/GMB clients only. See below. Give it a `map_image` |
 | `speed` | The website speed section | See below |
-| `sections` | One section per weakness finding | `category` (the heading), `severity`, `finding`, `why`, `teaser` |
+| `sections` | One section per weakness finding | **Normally absent.** Only for a finding with no check and no scorecard row behind it — see "What each block has to earn" |
 | `closing` | The closing block | `heading`, `body`, `service`, `next_step` |
 
 ### `competitors`
@@ -283,10 +283,9 @@ that calls correct markup a mistake loses the room.
 9. **Website speed** — what the site does when somebody opens it.
 10. **`checks` — the body of the report.** Every individual thing we looked at,
     grouped by area, each one the same shape. See "The check" below.
-11. **One section per weakness** with a real finding. Finding, why it matters in
-    business terms, severity, and a one-sentence teaser of what addressing it
-    involves. These are the few findings big enough to argue; the forty small
-    ones are checks.
+11. **`sections` — all but gone.** A weakness section is only for a finding
+    with no check and no scorecard row behind it, which in practice is almost
+    never. See "What each block has to earn" below before adding one.
 12. **The two plans** — what a twelve-month engagement covers and what a
     six-month one covers, side by side. Second-to-last, immediately before the
     closing: they are what the reader chooses between once they have read the
@@ -294,6 +293,86 @@ that calls correct markup a mistake loses the room.
 13. **Closing** — names the service that addresses the findings (not a generic
     "contact us for SEO help") and a clear, specific next step. The only place
     the report explicitly pitches.
+
+---
+
+## What each block has to earn
+
+A client read a finished audit and said there was *"a lot of repetitive
+information and information that the client doesn't need."* He was right, and
+it was not a wording problem — every sentence in it was fine. The report had
+grown a block per idea and never lost one, so the same finding arrived three
+times.
+
+Take "Technical and on-page" in the audit this rule came out of. It was:
+
+- a **scorecard** row — graded 35/100, verdict *"Page speed and missing meta
+  descriptions on 23 of 41 pages"*;
+- a **`sections`** entry — heading, severity, finding *"23 of 41 indexed pages
+  have no meta description"*, why it matters, and a recommendation;
+- an **`On-page` check group** — a lede, a verdict, and five checks, one of
+  them Meta Description.
+
+Three accurate accounts of one problem. A reader who meets it three times
+does not conclude the problem is serious; they conclude the document is
+padded, and padding is the one thing a $5,000 document cannot look like.
+
+**So each fact has one home, and the home is decided by what the reader does
+with it:**
+
+| The fact | Lives in | Never also in |
+|---|---|---|
+| A score for a category | the **scorecard**, once | a check group's verdict, a weakness section |
+| A finding | its **check**, beside the evidence for it | a `sections` entry restating it |
+| An action | the **recommendations** table, once | a teaser beside every finding |
+| A figure | wherever it is first stated | anywhere after |
+
+The health gauge is the scorecard's total, which is a sum and not a repeat.
+Everything else on that right-hand column is `check_audit_report.py`'s
+`find_restated_findings`, which reads the JSON and names the pair.
+
+### `sections` is the block that duplicates
+
+It is what is left of the structure the report had before the check block,
+and almost every entry in it is a scorecard row told again at length. **The
+default is that there are none.** One is justified only when the finding has
+no check behind it and no category to grade — a market-level observation, the
+kind of thing that belongs in the executive summary anyway.
+
+When you find yourself writing one, the question to ask is: *what would the
+check for this look like?* Usually the answer arrives immediately, and the
+answer is better than the section was — the keyword finding in
+`assets/example-audit.json` became two checks, one per keyword, each carrying
+the search volume, the position and the rival's position in a three-column
+table the prospect can verify by typing the search into Google. That is
+stronger than the paragraph it replaced, and it is shorter.
+
+### A tile and the prose do not share a number
+
+The stat tiles and the executive summary sit on the same page. A tile that
+says `4 — Keywords in the top three` beside prose that says *"Four of those
+sit in the top three results"* has spent two blocks on one reading.
+
+Pick one. The tile keeps the number, because that is all a tile is; the prose
+says what it **means**:
+
+> **Bad.** Four of those sit in the top three results. None of the four is an
+> emergency-callout keyword.
+>
+> **Good.** None of the ones you rank best for is an emergency-callout
+> keyword, and emergency callouts are the work you told us is the most
+> profitable. *(the 4 is in the tile above it)*
+
+### A display section earns its place by showing a shape
+
+`serp`, `positions`, `competitors`, `local`, `speed`, `onpage` and `anchors`
+are not findings — they are pictures. Each one is justified by showing
+something a table row cannot: a trend over twelve months, a map, a
+distribution across position bands, a real search result as the searcher sees
+it.
+
+A "section" that turns out to be three numbers and a sentence is a check.
+Move it and delete the heading.
 
 ---
 
@@ -455,18 +534,32 @@ One sentence before the first check, saying what the reader is looking at.
 "This shows the top ten searches bringing people to your site, ordered by how
 many." Not optional — this is the other half of the same complaint.
 
-### Checks and weakness `sections` are different things
+### The argument goes in the group, not in a section beside it
 
-A `check` is small, mechanical and self-contained: one thing, its state, its
-evidence. There are thirty or forty of them and most are a `pass`.
+This used to read: a check is small and mechanical, a `section` is a finding
+big enough to argue, and there are five or six of those. That is how the
+report ended up saying everything three times.
 
-A `section` is a finding big enough to argue — the backlink profile, the
-competitor gap — with a severity rating and a paragraph of why it matters to
-*this business*. There are five or six.
+A check group already has the two fields the argument needs. Its `lede` says
+what the reader is looking at before the first row; its `verdict` says what
+the rows add up to and why it matters to *this business*. The
+`Search visibility` group in `assets/example-audit.json` is the pattern:
 
-Putting a weakness section in `checks` strips the argument out of it. Putting
-forty checks in `sections` gives the report forty severity ratings and no
-shape.
+> **Where you come up for the searches that bring emergency work.** You can
+> check any of these by typing the search into Google yourself.
+>
+> *(two checks, each with search volume, your position and the rival's)*
+>
+> You told us emergency callouts are the most profitable work you do. These
+> are the two searches that bring it, and both of them go to a competitor.
+
+That is the whole argument, attached to the evidence for it, in one block. A
+separate weakness section saying the same thing in a paragraph adds a heading
+and a severity badge and nothing a reader did not have.
+
+Severity still gets stated — the group carries a `score`, and the scorecard
+row for that category carries its grade and status. Both are read at a glance,
+which a paragraph is not.
 
 ### `plans` — the same two options in every audit
 
@@ -663,7 +756,7 @@ Concretely:
   printed beside it. Where only the domain is known and the organization
   cannot be named with confidence, write "a competing site" — the checker
   flags acronym domains for exactly this reason.
-- **Quote their search terms.** `ranking higher for "criminal defence"
+- **Quote their keywords.** `ranking higher for "criminal defence"
   searches` — otherwise the reader has to work out where the term ends and the
   sentence resumes.
 - **Say "you" and "your", constantly.** This is the one tone rule the audit
@@ -678,7 +771,7 @@ Concretely:
   client has rejected twice. `check_audit_report.py` allows 70 per 1,000 and is
   only there to catch a report that is all address and no evidence.
 - **Read every stat line left to right, once.** Figure first, then the words
-  that finish the sentence: "**111** search terms where you are already in the
+  that finish the sentence: "**111** keywords where you are already in the
   top three", not "Terms you reach the top three for … 111 of the 498 we can
   see you ranking for". A line that has to be read twice was written for the
   person who already knows the answer.

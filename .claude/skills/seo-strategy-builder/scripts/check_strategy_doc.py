@@ -2003,6 +2003,24 @@ def find_speed_as_saving(text: str) -> list:
     return hits
 
 
+# The client's words: "instead of using 'search term' use keywords". It is
+# the word he uses, and the word Ahrefs, Search Console and every other
+# screen he looks at uses. "Search term" is a Google Ads label meaning
+# something slightly different, so a document mixing the two makes the
+# reader wonder which is meant.
+SEARCH_TERM = re.compile(r"\bsearch terms?\b", re.IGNORECASE)
+
+
+def find_search_term(text: str) -> list:
+    """Every place the document says "search term" where it means keyword."""
+    out = []
+    for n, line in enumerate(text.splitlines(), 1):
+        m = SEARCH_TERM.search(line)
+        if m:
+            out.append((n, line.strip()[:110]))
+    return out
+
+
 def find_missing_sections(text: str) -> list:
     """Which of the required client-facing sections have no heading."""
     headings = " \n ".join(HEADING_LINE_PATTERN.findall(text)).lower()
@@ -2648,6 +2666,17 @@ def main():
         failures += 1
     else:
         print("[OK] Page speed is not offered as a saving or an upsell")
+
+    # ── "Keywords", not "search terms" ───────────────────────────────────
+    terms = find_search_term(text)
+    if terms:
+        print(f"\n[REVIEW] \"Search term\" appears in {len(terms)} place(s). The client asked "
+              f"for \"keywords\" \u2014 it is the word on every screen he checks this against, "
+              f"and \"search term\" is a Google Ads label for something slightly different:")
+        for line, snippet in terms[:6]:
+            print(f"         line {line}: {snippet}")
+    else:
+        print("[OK] It says keywords, not search terms")
 
     # ── How long it runs, and that it keeps running ──────────────────────
     term = find_term_statement(text)

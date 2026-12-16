@@ -290,25 +290,36 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(ah)
     ok("and passes again once rendered to HTML", "PASS" in out and code == 0, out)
 
-    bad = json.loads(json.dumps(EXAMPLE))
-    bad["sections"][0]["finding"] = "We will optimise this. [NEEDS DATA: keyword volume]"
+    # `sections` is normally absent now — a weakness section is a scorecard row
+    # told again, and the example no longer carries one. The gates below still
+    # apply to the rare legitimate entry, so each builds its own, on a subject
+    # no scorecard row or check group covers.
+    def with_section(**over):
+        d = json.loads(json.dumps(EXAMPLE))
+        sec = {"category": "Reviews on other sites", "severity": "Medium",
+               "finding": "Eleven reviews across the directories that carry them.",
+               "why": "A searcher comparing two plumbers reads both profiles.",
+               "teaser": "Review generation runs alongside the rest of the local work."}
+        sec.update(over)
+        d["sections"] = [sec]
+        return d
+
+    bad = with_section(finding="We will optimise this. [NEEDS DATA: keyword volume]")
     bj = tmp / "b.json"
     bj.write_text(json.dumps(bad))
     code, out = run(bj)
     ok("an unresolved placeholder is a hard failure", code == 1 and "FAIL" in out, out)
     ok("  → and the British spelling beside it is reported too", "optimise → optimize" in out, out)
 
-    nosev = json.loads(json.dumps(EXAMPLE))
-    nosev["sections"][0]["severity"] = ""
+    nosev = with_section(severity="")
     nj = tmp / "c.json"
     nj.write_text(json.dumps(nosev))
     code, out = run(nj)
     ok("a weakness section with no severity is flagged", "no severity rating" in out, out)
 
-    howto = json.loads(json.dumps(EXAMPLE))
-    howto["sections"][0]["teaser"] = (
+    howto = with_section(teaser=(
         "To fix this: export the backlink list, cross-reference each URL, build a "
-        "redirect map, implement it, then re-crawl and monitor for six weeks.")
+        "redirect map, implement it, then re-crawl and monitor for six weeks."))
     hj = tmp / "d.json"
     hj.write_text(json.dumps(howto))
     code, out = run(hj)
@@ -477,14 +488,25 @@ with tempfile.TemporaryDirectory() as tmp:
         return r.returncode, r.stdout
 
     def with_prose(text, n=1):
+        """
+        The example plus a block of prose, as the carrier for the voice
+        checks. It goes in a `sections` entry on a subject nothing else in
+        the report covers — the example no longer ships one, and a category
+        that matched a scorecard row would trip the restated-findings gate
+        instead of the check under test.
+        """
         d = json.loads(json.dumps(EXAMPLE))
-        d["sections"][0]["finding"] = text * n
+        d["sections"] = [{"category": "Reviews on other sites",
+                          "severity": "Medium", "finding": text * n}]
         return d
 
-    # Long enough to draw a rate from: the floor needs 400 words.
+    # Long enough to draw a rate from: the floor needs 400 words, and the
+    # filler has to outweigh the example's own check prose, which contracts
+    # freely. At 40 repetitions the whole document sits at 10.0 per 1k —
+    # exactly on the floor — so the count is 80.
     FILLER = ("The firm ranks outside the first page for the searches that "
               "matter most to it, and that is the gap this plan closes. ")
-    code, out = run_json(with_prose(FILLER, 40))
+    code, out = run_json(with_prose(FILLER, 80))
     ok("a report with no contractions is flagged",
        "contractions per 1k" in out, out[:400])
 
