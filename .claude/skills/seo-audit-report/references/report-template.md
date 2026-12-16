@@ -564,6 +564,55 @@ hire someone. The line to watch while writing: if a section is explaining *how*
 to do something rather than *what is wrong and that it is fixable*, it crossed
 from the pitch into the service.
 
+## How the sentences are built
+
+`seo-strategy-builder/references/plain-language.md` **Rule 0** governs this
+document as much as the strategy, and the audit is where it was broken. The
+short version, because it is the thing the client reads first:
+
+**One sentence, one fact. Then a sentence saying what they mean.**
+
+This shipped, and the client's reply was *"you can't even understand this
+line"*:
+
+> ❌ Google search sent donkeytees.ca 201 visits in the last 30 days, and
+> those visits produced 31 of the 71 conversions Donkey Tees' analytics
+> recorded over the same period.
+
+> ✅ About 200 people a month come to donkeytees.ca from Google search.
+> Those visits led to 31 of the 71 conversions the website recorded last
+> month. In other words, search brings a small share of the visitors and
+> close to half of the orders.
+
+Four rules come out of that pair, and `check_audit_report.py` flags each:
+
+1. **One fact a sentence.** Two figures with a joining clause between them
+   is two sentences wearing a comma.
+2. **People are the subject.** *200 people came to the site from Google*,
+   never *Google sent the site 200 visits*. A machine is not the actor.
+3. **No possessive chains.** *the website recorded 71*, not *the 71
+   conversions Donkey Tees' analytics recorded over the same period*.
+4. **Finish with what it means, in words.** Open with *In other words* or
+   just say it, and put **no numbers in that sentence**. If the restatement
+   needs a figure, the figures above it are not clear yet.
+
+And the one that is not about sentences:
+
+5. **Each figure appears once in the whole report.** 201 visits was in the
+   summary prose, in a stat tile and in a scorecard verdict — three times on
+   two pages, which is most of what *"a lot of repetitive information"*
+   meant. Beside a tile, the prose says what the number **means**; it does
+   not repeat it.
+
+### Numbered sections
+
+The approved document numbers its sections — *1. Introduction*, *2. The
+12-month plan at a glance*, *3. Website improvements*. Do the same here.
+
+It costs nothing and it does two things: a reader who stops halfway knows
+how much is left, and a client ringing about something has a number to say
+instead of describing the heading.
+
 ## Canadian English
 
 The report is written in Canadian English, which is its own thing rather than a

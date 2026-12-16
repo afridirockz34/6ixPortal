@@ -63,8 +63,13 @@
     "note": "Six categories scored; AI-visibility was not run and its weight was redistributed."
   },
   "summary": [
-    "Northside Plumbing ranks for 87 search terms in Canada, but only four of them sit in the top three results — and none of those four are the emergency-callout terms that bring in the work Northside Plumbing told us is most profitable.",
-    "The site itself is the bottleneck before anything else: on a mobile connection the first thing a visitor sees takes 3.2 seconds to appear, and Google scores the page 34 out of 100 for speed. Three competitors in the same postcodes are ahead of you on the same searches."
+    "Northside Plumbing comes up on Google for 87 keywords in Canada.",
+    "Four of those sit in the top three results.",
+    "None of the four is an emergency-callout keyword, and emergency callouts are the work Northside Plumbing told us is the most profitable.",
+    "In other words, the site does rank — just not for the searches that bring in the jobs you want most.",
+    "On a phone, the first thing a visitor sees takes 3.2 seconds to appear.",
+    "Google scores the page 34 out of 100 for speed.",
+    "That is slow enough that some people leave before the page has finished drawing, so it costs you visits you have already earned."
   ],
   "headlines": [
     {
@@ -1045,8 +1050,8 @@
       "category": "Organic keyword visibility",
       "title": "The emergency terms go to competitors",
       "severity": "Critical",
-      "finding": "Northside Plumbing ranks 14th for \"emergency plumber toronto\" (1,900 searches a month) and do not appear in the first five pages for \"burst pipe repair toronto\" (590 a month). Both are terms firstrankplumbing.ca holds in the top three.",
-      "why": "Northside Plumbing told us emergency callouts are the most profitable work, and that most inquiries arrive by phone. These are the searches made by someone who will call the first number they find, and they are not finding yours.",
+      "finding": "“Emergency plumber toronto” is searched about 1,900 times a month in Canada. Northside Plumbing comes up 14th for it. “Burst pipe repair toronto” is searched about 590 times a month, and the site does not appear in the first five pages for it at all. First Rank Plumbing is in the top three for both. So the two searches that bring emergency work are going to a competitor.",
+      "why": "Northside Plumbing told us emergency callouts are the most profitable work, and that most inquiries arrive by phone. Somebody searching these terms will call the first number they find. At the moment that number is not yours.",
       "teaser": "Closing this is a service-page and local-signal problem rather than a content-volume one — it is the first thing the SEO engagement would address, because it is the shortest path to calls."
     },
     {

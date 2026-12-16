@@ -327,6 +327,81 @@ for score in (0, 12, 29, 30, 44, 49, 50, 58, 70, 74, 75, 83, 92, 97, 100):
           f"{grade} does not belong to the {role} band — a green meter beside "
           f"an F, or an amber one beside a B, is a report arguing with itself")
 
+
+# ── Rule 0: the sentence the client could not read ───────────────────────
+#
+# "Google search sent donkeytees.ca 201 visits in the last 30 days, and
+#  those visits produced 31 of the 71 conversions Donkey Tees' analytics
+#  recorded over the same period."
+#
+#     — "You can't even understand this line."
+#
+# Four separate faults, one detector each. Validated against the rewrite
+# the client approved, which has to pass.
+print()
+print("── Rule 0: one sentence, one fact ───────────────────────────────────")
+
+bad_voice = base_audit(summary=[
+    "Google search sent donkeytees.ca 201 visits in the last 30 days, and those "
+    "visits produced 31 of the 71 conversions Donkey Tees' analytics recorded "
+    "over the same period.",
+    "That ratio is the opportunity in one line: organic search is under one "
+    "percent of the sessions and close to half of what the site converts.",
+])
+out = run_checker(bad_voice)
+check("a sentence carrying more than one fact is flagged",
+      flagged(out, "carry more than one fact"), out)
+check("a paragraph of figures with no restatement is flagged",
+      flagged(out, "never say what they mean"), out)
+check("a machine as the subject is flagged",
+      flagged(out, "machine is the subject"), out)
+check("a possessive chain is flagged",
+      flagged(out, "possessive chain"), out)
+check("admiring the framing is flagged",
+      flagged(out, "admiring their own framing"), out)
+
+good_voice = base_audit(summary=[
+    "About 200 people a month come to northsideplumbing.ca from Google search.",
+    "Those visits led to 31 of the 71 conversions the website recorded last month.",
+    "In other words, search brings a small share of the visitors and close to "
+    "half of the jobs.",
+])
+out = run_checker(good_voice)
+for needle in ("carry more than one fact", "never say what they mean",
+               "machine is the subject", "possessive chain",
+               "admiring their own framing"):
+    check(f"the approved rewrite is not flagged for: {needle}",
+          not flagged(out, needle),
+          "a gate that fails the approved voice is the bug, not the document\n" + out)
+
+# A range is one fact about a range. This failed a correctly written check
+# block before the counter learned about ranges.
+rng = base_audit()
+rng["checks"][0]["items"][0]["says"] = (
+    "You have a title tag, but at 28 characters it is shorter than the 50 to 60 "
+    "that Google will show in full.")
+out = run_checker(rng)
+check('"50 to 60" is one fact, not two', not flagged(out, "carry more than one fact"), out)
+
+# A date and a period are what make a figure a fact, and this file has a
+# separate rule demanding them. Counting them as facts penalised the rule.
+per = base_audit(summary=[
+    "Search Console recorded 31,400 impressions over the 28 days to 4 November.",
+    "Clicks were 412 in the same period.",
+])
+out = run_checker(per)
+check("a date and a period are not extra facts",
+      not flagged(out, "never say what they mean"), out)
+
+# "out of 100" is a denominator, not a figure printed eight times.
+out = run_checker(base_audit())
+check("a scorecard's denominators are not read as repeated figures",
+      not flagged(out, "printed more than twice"), out)
+
+check("the worked example reads in the new voice",
+      "In other words" in " ".join(example["summary"]),
+      "the example outranks the rule — the model copies this, not the prose")
+
 print()
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

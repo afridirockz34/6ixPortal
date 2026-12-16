@@ -271,8 +271,9 @@ AUDITY = """# SEO strategy
 ## Technical findings
 
 The crawl found 412 crawl errors and 38 redirect chains across the site.
-Overall health score is 61/100. Severity: high. The previous agency left
-fourteen orphan pages behind when they handed over.
+Overall health score is 61/100. In other words, most of the site works and a
+handful of paths do not. Severity: high. The previous agency left fourteen
+orphan pages behind when they handed over.
 """
 code, out = run(AUDITY)
 check("audit vocabulary in a strategy is surfaced",
@@ -1433,6 +1434,92 @@ check("the objectives have to be worth something",
       and "would run to approximately" in DA
       and "never revenue, never leads" in DA,
       "a count of keywords is not a return on thirty thousand dollars")
+
+
+# ── Rule 0: one sentence, one fact, then say what it means ───────────────
+#
+# Validated the way CLAUDE.md requires: against the document the client
+# rejected (must fail), and against the one he said he could not be happier
+# with (must pass). A check that fails the approved document is wrong,
+# whatever it is measuring.
+
+REJECTED_V = """# SEO Audit
+
+## Executive summary
+
+Google search sent donkeytees.ca 201 visits in the last 30 days, and those visits produced 31 of the 71 conversions Donkey Tees' analytics recorded over the same period.
+
+That ratio is the opportunity in one line: organic search is under one percent of the site's sessions and close to half of what the site converts.
+
+Ahrefs can see donkeytees.ca ranking for 14 searches in Canada, and 12 of them sit on page one. The shape of that is encouraging and narrow at the same time.
+"""
+
+APPROVED_V = """# SEO Strategy
+
+## 1. Introduction
+
+At the time of the review, Google search brought about 200 visits to donkeytees.ca each month. Those visits led to 31 of the 71 conversions recorded by the website in the previous month. In other words, search brought in a relatively small share of website visitors but accounted for close to half of the recorded conversions.
+
+Our goal is to grow the number of relevant people finding Donkey Tees through Google, especially businesses, schools, teams and organizations looking to place larger apparel orders.
+
+## 4. What people are searching for
+
+Our research identified 121 relevant keywords with an estimated combined monthly search volume of about 34,500 in Canada. We grouped these searches by the products people are looking for, then matched each group to the page that should answer them.
+
+Hoodies are a key focus because Donkey Tees identified them as one of its most profitable products. The research estimates about 2,300 monthly Canadian searches for "custom hoodies" and 1,000 for "custom hoodies Canada." Custom hats and tote bags also show promising demand and relatively low competition.
+"""
+
+_, bad_v = run(REJECTED_V, name="rejected-voice.md")
+check("the sentence the client could not understand fails",
+      "carry more than one fact" in bad_v, bad_v[:300])
+check("  and it is named as a paragraph that never says what it means",
+      "never say what they mean" in bad_v)
+check("  a machine as the subject is flagged",
+      "machine is the subject" in bad_v and "Google search sent donkeytees.ca" in bad_v)
+check("  so is the possessive chain",
+      "possessive chain" in bad_v)
+check("  and the writer admiring the framing",
+      "admiring their own framing" in bad_v
+      and "in one line" in bad_v and "The shape of that is" in bad_v)
+
+_, good_v = run(APPROVED_V, name="approved-voice.md")
+check("the approved rewrite passes every Rule 0 check",
+      "[OK] Every sentence carries one fact" in good_v
+      and "[OK] Figures are followed by what they mean" in good_v,
+      "A check that fails the benchmark is wrong, whatever it is measuring.\n"
+      + good_v[:500])
+check("  and nothing in it is read as admiring or repeated",
+      "[OK] Nobody is admiring the prose" in good_v, good_v[:400])
+
+# A range is one fact about a range, not two facts. This failed a correctly
+# written check block before the counter was made range-aware.
+RANGE_OK = """# SEO Strategy
+
+## 2. Titles
+
+You have a title tag, but at 28 characters it is shorter than the 50 to 60 that Google will show in full. A title tag is the blue line somebody clicks in a search result.
+"""
+_, range_out = run(RANGE_OK, name="range.md")
+check('"between 50 and 60" is one fact, not two',
+      "carry more than one fact" not in range_out, range_out[:300])
+
+check("Rule 0 is written down where the model reads it",
+      "Rule 0 \u2014 One sentence, one fact".replace("\u2014", "—") in PL
+      or "Rule 0 — One sentence, one fact" in PL)
+PL_FLAT = " ".join(PL.split())
+check("  with the rejected line and the approved rewrite beside each other",
+      "You can't even understand this line" in PL_FLAT
+      and "In other words" in PL_FLAT,
+      "the quote wraps across lines in the source, so compare on flattened text")
+check("  and the rule that each figure appears once",
+      "Each figure appears once in the whole document" in PL)
+
+AUDIT_TPL = (REPO / ".claude/skills/seo-audit-report/references/report-template.md").read_text(encoding="utf-8")
+check("the audit carries the same contract",
+      "How the sentences are built" in AUDIT_TPL
+      and "People are the subject" in AUDIT_TPL)
+check("  and numbers its sections",
+      "### Numbered sections" in AUDIT_TPL)
 
 print()
 print(f"Passed: {passed}  Failed: {failed}")

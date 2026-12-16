@@ -21,6 +21,87 @@ them. The other skills point here rather than keeping their own copy.
 
 ---
 
+## Rule 0 — One sentence, one fact, then say what it means
+
+**This is the rule the client actually asked for, in these words:** *"You can't
+even understand this line."* He was pointing at a sentence from a finished
+audit:
+
+> ❌ Google search sent donkeytees.ca 201 visits in the last 30 days, and
+> those visits produced 31 of the 71 conversions Donkey Tees' analytics
+> recorded over the same period.
+
+Nothing in it is false. It is still unreadable, for four reasons that each
+have their own fix:
+
+**1. Three facts in one sentence.** 201 visits, 31 conversions, 71
+conversions in total. A reader holding the first is handed the second before
+they have put the first down. **One sentence carries one fact.**
+
+**2. A machine is the subject and a domain is the object.** "Google search
+sent donkeytees.ca 201 visits." Nobody talks like that. The people are the
+subject: **201 people came to the site from Google.** The client's own
+rewrite got this right and ours did not.
+
+**3. A possessive chain doing the work of a clause.** "the 71 conversions
+Donkey Tees' analytics recorded over the same period" — three nouns deep
+before the verb arrives. Say *the website recorded 71 in total.*
+
+**4. It never says what any of it means.** Three figures and no sentence
+telling the reader why they are together. That is the whole point of the
+paragraph and it is the part that was left out.
+
+Here is the same paragraph written to the rule — this is the approved
+version, from the document the client said he could not be happier with:
+
+> ✅ At the time of the review, Google search brought about 200 visits to
+> donkeytees.ca each month. Those visits led to 31 of the 71 conversions
+> recorded by the website in the previous month. In other words, search
+> brought in a relatively small share of website visitors but accounted for
+> close to half of the recorded conversions.
+
+Three sentences. One fact each. Then **"In other words"** — a plain
+restatement of what the figures mean together, in words carrying no numbers
+at all.
+
+### The pattern, as a recipe
+
+1. **State the first figure.** One sentence. Round it.
+2. **State the second.** One sentence. Say whose number it is in plain words
+   — *recorded by the website*, not *Donkey Tees' analytics recorded*.
+3. **Say what they mean together.** Open with *In other words*, *So*, *Put
+   another way*, or just say it. **No numbers in this sentence.** If the
+   restatement needs a figure, the figures above it have not been stated
+   clearly enough.
+
+A paragraph whose figures carry no restatement is a paragraph the reader has
+to do the work in. That is what "very technical" meant.
+
+### What never survives the rule
+
+| Shipped | Why it fails |
+|---|---|
+| That ratio is the opportunity in one line | The writer admiring their own framing. Say the thing, not that you have said it well |
+| The shape of that is encouraging and narrow at the same time | A literary construction where a plain one was available |
+| The searches Donkey Tees named as priorities are still open ground | Metaphor. *No page on the site answers them yet* |
+| …and none of those have turned into a click yet, because what ranks is a product grid rather than a page about tote bags | A reason dragged behind the fact on a comma. Its own sentence |
+| Google search sent donkeytees.ca 201 visits | Machine as subject, domain as object |
+
+### Each figure appears once in the whole document
+
+The 201 visits appeared in the summary prose, again in a stat tile, and
+again in a scorecard verdict. Three times on two pages. The client called it
+*"a lot of repetitive information"* and he is counting correctly.
+
+**A figure belongs to exactly one place.** If it is in a stat tile, the prose
+beside it does not repeat it — the prose says what it means. If a scorecard
+row needs it, the tile does not. Decide once, per figure, per document.
+
+This is the same rule as *One shape per fact* further down; this is its
+sentence-level half.
+
+---
+
 ## Rule 1 — The document is for the client, not for the reviewer
 
 This is the rule that was missing, and it caused more damage than anything
