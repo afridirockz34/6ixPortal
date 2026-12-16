@@ -742,7 +742,6 @@ if ( $web_proj && $web_proj['total'] > 0 ):
 /* ── Dashboard Hero Styles ───────────────────────────────────────────────── */
 .six-nav-icon{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:18px;height:18px}
 .six-nav-icon svg{width:16px;height:16px;display:block}
-.six-greeting-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;flex-wrap:wrap;gap:12px}
 
 /* KPI Row */
 .six-kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
@@ -833,7 +832,7 @@ if ( $web_proj && $web_proj['total'] > 0 ):
 .six-adv-footer{color:var(--text3)}
 
 /* Greeting */
-.six-greeting-row h1,.six-page-title{color:var(--text1)}
+.six-page-title{color:var(--text1)}
 .six-page-sub{color:var(--text2)}
 
 /* Legend */
@@ -2862,6 +2861,15 @@ $next_billing=date('M 1, Y',strtotime('first day of next month'));
 </div>
 
 <style>
+/* ── The greeting row ────────────────────────────────────────────────────
+   Used by the Overview tab AND the Questionnaire tab, and it was styled
+   inside `if($active_tab==='overview')`. So on the questionnaire the row
+   lost its flex: the heading and the progress figure beside it stacked, and
+   the 22px below it went with them. Same fault as the target graphs below,
+   found by tools/tests/test_css_reach.php. */
+.six-greeting-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;flex-wrap:wrap;gap:12px}
+.six-greeting-row h1{color:var(--text1)}
+
 /* ── Target graphs and the service-page switch ───────────────────────────
    These live in the always-emitted stylesheet, not in the Overview tab's
    own <style> block, which is where they were first written. That block is

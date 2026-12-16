@@ -32,6 +32,7 @@ the repo and a parse error takes the whole deploy down.
 | `python3 tools/tests/test_section_budget.py` | each page template's section minimums actually fit inside its word limit |
 | `php tools/tests/test_tracking.php` | the visitors graph's trend fit, and that no write reports success without a table |
 | `php tools/tests/test_metric_math.php` | progress bars and trend arrows point the way the metric actually improves |
+| `php tools/tests/test_css_reach.php` | every `six-*` class is styled on the tab that uses it — a rule inside one tab's `<style>` block renders the next tab unstyled, with nothing logged |
 | `php tools/tests/test_proposal_accept.php` | accepting a figure writes to both tables, and a failed write leaves it pending |
 | `php tools/tests/test_questionnaire_scope.php` | the form and the submit button agree on which questions exist — they diverged once and the questionnaire became unsubmittable with no visible blank question |
 | `php tools/generate-questionnaire-reference.php` | regenerates the questionnaire docs from the schema — run after any question change, and commit the result |
@@ -61,6 +62,16 @@ So:
   writes HTML into the response body and corrupts the JSON.
 - When a write fails, **say so in the response**. Silently skipping it is how
   all of the above survived as long as they did.
+
+There is a sibling fault with the same signature: **CSS that never reaches
+the page that needs it.** A `<style>` block written inside
+`if($active_tab==='overview')` loads on exactly one tab, so a class the next
+tab shares arrives with no rules — the layout collapses, nothing errors, and
+there is no string to search for. It has happened twice: the target graphs
+and the service-page switch, then the greeting row on the questionnaire.
+`test_css_reach.php` matches the branches and checks every class. Anything a
+second tab needs belongs in the always-emitted block at the bottom of
+`customer-dashboard.php`, which says so.
 
 ---
 
