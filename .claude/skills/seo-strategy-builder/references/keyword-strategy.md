@@ -54,6 +54,48 @@ informational, then comparison, then authority.
 
 Every column, every row. No blanks.
 
+### Where they rank today — the column that has to be right
+
+**A strategy went out with a "Today" column that said the client ranked 1
+for a term they do not rank for at all.** Read that sentence again before
+adding a position column to anything.
+
+That is not a wording problem. It is the document asserting a measurement
+that is false, in the column a client checks first, and it does three things
+at once: it is instantly checkable, it puts every other number in the
+document in doubt including the ones that are right, and it plans the wrong
+year — there is nothing left to gain on a term you have already won, so the
+work lands on the wrong keywords.
+
+A position column is genuinely useful, so the rule is not *never print one*.
+It is:
+
+- **Every value comes from a pull.** `get_search_console_queries` for a
+  measured position on a client we have Search Console for; Ahrefs
+  `site-explorer-organic-keywords` for an estimate on one we do not. If
+  neither has been run, the column does not exist.
+- **The header names the pull and the date.** `Position (Search Console, 10
+  Nov)` or `Position (Ahrefs estimate, 10 Nov)`. A bare `Today` is refused —
+  it is also the word the client asked about: *"the next column says 'today'
+  — what the fuck today?"*
+- **A keyword the pull did not return reads `Not ranking`.** Never blank,
+  never a number, never 100 standing in for "nowhere". If it is not in the
+  data, we do not know it, and "we do not know" has a spelling.
+- **Positions and search volumes are different columns from different
+  places, and each says which.** `Est. MSV` is an Ahrefs estimate of
+  national volume; it is not "how many people searched this in your city",
+  and a client who reads it that way was allowed to.
+
+`check_strategy_doc.py` fails the document on an unsourced position column,
+on a column where no keyword reads `Not ranking`, and where more than a
+quarter of the keywords sit in the top three — each of those is what a
+fabricated column looks like from the outside.
+
+If a per-keyword position cannot be sourced, the honest version of this
+section is the aggregate: how many searches the site ranks for at all, and
+how many on page one, both from one named pull. That is one row in the
+objectives table and it is true.
+
 **Intent** — one of: `Commercial`, `Transactional`, `Informational`,
 `Navigational`. Where a term genuinely sits across two, write `Info/Comm` or
 `Info/Trans` rather than picking one and being wrong. Definitions are in

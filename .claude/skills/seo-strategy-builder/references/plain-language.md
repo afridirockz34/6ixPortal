@@ -401,6 +401,68 @@ document. The ceiling is now 15% and there is no floor.
 
 ---
 
+## One shape per fact: a chart or a table, never both
+
+The 12-month objectives arrived as a bar chart of seven rows, and then
+immediately below it, a table of the same seven rows. Same figures, same
+order, twice. The client's words: *"there are sometimes progress bars that
+are showing the same thing that the table is showing right under it."*
+
+A reader who meets a fact twice does not read it twice. They stop trusting
+that anything in the document was decided, because a document that cannot
+choose how to show seven numbers has not been edited.
+
+So: **every figure appears in exactly one shape.** Pick by what the reader
+is doing with it.
+
+| The reader is | Give them | Not |
+|---|---|---|
+| Reading off exact values, or several columns per row | a table | a chart with the numbers printed on it |
+| Comparing magnitudes at a glance, one value per row | a chart | a chart *and* the table |
+| Looking at one number that carries a section | a stat tile | a one-row table |
+| Following a shape over time | a line | a table of twelve months |
+
+**The 12-month objectives are a table.** Always, and only. Three columns —
+what we measure, where it starts, where it gets to — and nothing else. It
+is a contract, the reader checks it line by line against the monthly
+report, and a bar chart of a contract is decoration.
+
+Where a chart earns its place, it is for something the table cannot show:
+the eleven keyword clusters by volume is a chart, because the point is that
+one cluster is six times another and no column of numbers says that as
+fast. That chart then has no table under it.
+
+### Illustrations are not filler
+
+The brief is *more* illustration, not less — but every one has to carry a
+fact that is not already somewhere else on the page. Before drawing
+anything, say what it shows that the prose around it does not. If the
+answer is "the same thing, visually", it does not go in.
+
+## Say "keywords", not "search terms"
+
+The client asked for this in those words, and he is right for a reason worth
+keeping: **"search term" was us being careful and it reads as us being
+vague.** A business owner paying for SEO knows what a keyword is. It is the
+one piece of our vocabulary they already own, and replacing it with a
+softer phrase makes the document sound like it is explaining something to
+somebody who did not ask.
+
+| Write | Not |
+|---|---|
+| keywords | search terms, search phrases, queries |
+| the keywords we are targeting | the terms we are working to |
+| keywords you rank for | searches you appear for |
+
+Two places keep the longer phrase, because there the precision is the
+point: **"what people are searching for"** as a section title, where the
+subject is the behaviour rather than the list; and **"the searches that
+bring businesses placing orders of 25 pieces and up"**, where the sentence
+is about demand, not about a keyword set.
+
+`check_strategy_doc.py` flags "search term" as a REVIEW rather than a
+failure, because those two uses are real.
+
 ## Round every estimate, and keep the word "estimated"
 
 Two separate rules that pull in the same direction.

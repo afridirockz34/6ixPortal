@@ -1336,6 +1336,104 @@ check("  and states the rules that replaced the inverted ones",
       and "bare imperative" in SKILL_MD.lower(),
       SKILL_MD[:200])
 
+
+# ── A ranking nobody measured ────────────────────────────────────────────
+#
+# The worst thing this document has ever done. A strategy went out with a
+# keyword table whose "Today" column said the client ranked 1 for a term
+# they do not rank for at all.
+#
+# Everything else in this file is about how a true thing is said. This is
+# about a false thing being said, in the column a client checks first, and
+# it is the only voice gate that is a hard failure: it puts every other
+# number in the document in doubt, and it plans the wrong year, because
+# there is nothing left to gain on a term already won.
+
+FABRICATED = """# SEO Strategy
+
+## Keywords we are working to
+
+| Keyword | Monthly searches | Today | Target |
+|---|---|---|---|
+| seo company mississauga | 1,200 | 1 | 1 |
+| seo agency toronto | 2,400 | 4 | 1 |
+| local seo services | 900 | 7 | 3 |
+"""
+
+SOURCED = """# SEO Strategy
+
+## Keywords we are working to
+
+| Keyword | Monthly searches (Ahrefs estimate) | Position (Search Console, 10 Nov) | Target |
+|---|---|---|---|
+| seo company mississauga | 1,200 | Not ranking | Page one |
+| seo agency toronto | 2,400 | 34 | Page one |
+| local seo services | 900 | 12 | Top three |
+"""
+
+_, bad_out = run(FABRICATED, name="fabricated.md")
+check("a bare Today column of positions fails",
+      "[FAIL]" in bad_out and "position nobody measured" in bad_out, bad_out[:400])
+check("  and the reason names the missing source",
+      "does not say where the position came from" in bad_out)
+check("  and that no keyword reads Not ranking",
+      "none reads Not ranking" in bad_out,
+      "a client being sold a strategy does not rank for all of their targets")
+
+_, ok_out = run(SOURCED, name="sourced.md")
+check("a sourced column with an unranked row passes",
+      "[OK] No position is claimed without a source" in ok_out, ok_out[:400])
+check("  and it is not flagged for anything else in that table",
+      "position nobody measured" not in ok_out)
+
+# The gate must not fire on a baseline table, which is one row per metric
+# and whose Today column is an aggregate with its own source in the prose.
+BASELINE = """# SEO Strategy
+
+## Our 12-month objectives
+
+| What we measure | Today | By month 12 |
+|---|---|---|
+| Visits from Google search | 201 a month | 500 a month |
+| Keywords on page one | 12 | 45 |
+"""
+_, base_out = run(BASELINE, name="baseline.md")
+check("a baseline table's Today column is not a keyword position",
+      "position nobody measured" not in base_out,
+      "one row per metric, not one row per keyword — the aggregate is allowed")
+
+
+# ── One shape per fact, and the words for it ─────────────────────────────
+PL = (REPO / ".claude/skills/seo-strategy-builder/references/plain-language.md").read_text(encoding="utf-8")
+DA = (REPO / ".claude/skills/seo-strategy-builder/references/document-assembly.md").read_text(encoding="utf-8")
+KS = (REPO / ".claude/skills/seo-strategy-builder/references/keyword-strategy.md").read_text(encoding="utf-8")
+
+check("the duplication rule is written down",
+      "One shape per fact" in PL and "showing the same thing that the table" in PL)
+check("  and the objectives are a table and only a table",
+      "THE OBJECTIVES ARE A TABLE AND ONLY A TABLE" in DA)
+check("  with the instruction that caused it removed",
+      "Put the `goal` figure above this table" not in DA,
+      "this file used to ask for the chart that duplicated the table")
+check("illustrations still have to carry a fact of their own",
+      "Illustrations are not filler" in PL)
+
+check("keywords, not search terms",
+      'Say "keywords", not "search terms"' in PL)
+
+check("the position column has its own contract",
+      "Where they rank today" in KS and "Not ranking" in KS)
+
+check("the GMB grid has to have a map behind it",
+      "A GRID WITH NO MAP UNDER IT IS THE LAST RESORT" in DA
+      and "map_image" in DA)
+
+check("the objectives have to be worth something",
+      "What the objectives have to be worth" in DA
+      and "would run to approximately" in DA
+      and "never revenue, never leads" in DA,
+      "a count of keywords is not a return on thirty thousand dollars")
+
 print()
 print(f"Passed: {passed}  Failed: {failed}")
 sys.exit(1 if failed else 0)

@@ -1229,6 +1229,86 @@ def month_rows(text: str):
     return out
 
 
+# ── A ranking nobody measured ─────────────────────────────────────────────
+#
+# THE WORST THING THIS DOCUMENT HAS EVER DONE. A strategy went out with a
+# keyword table carrying a "Today" column, and beside "seo company
+# mississauga" it said **1**. The client does not rank for that term at all.
+#
+# Everything before this was voice. This is the document asserting a
+# measurement that is false, in the one column a client checks first, and
+# it puts every other number in the document in doubt — including the ones
+# that are right. A plan built on a position that is already 1 also plans
+# the wrong work: there is nothing to gain on a term you have won.
+#
+# A per-keyword position is genuinely useful, so the rule is not "never
+# print one". It is that every value has to come from a pull, and the
+# column has to say which pull and when — Search Console for measured
+# positions, Ahrefs for estimated ones. A keyword the source did not return
+# is NOT RANKING. It is never a blank, and it is never a number.
+
+POSITION_HEADER = re.compile(
+    r"^(?:today|now|current(?: position| rank(?:ing)?)?|position|rank(?:ing)?|"
+    r"where (?:we|you) (?:are|rank)|present position)$")
+
+# A header that carries its own provenance: "Position (Search Console, 10 Nov)".
+POSITION_SOURCED = re.compile(
+    r"(search console|google search console|gsc|ahrefs|rank tracker|brightlocal|"
+    r"measured|estimated)", re.IGNORECASE)
+
+# What an unranked row is allowed to say.
+NOT_RANKING = re.compile(
+    r"^(?:—|-|–|n/?a|none|not ranking|no(?:t)? in the top \d+|unranked|"
+    r"does not appear|not found|>?\s*100|100\+)$", re.IGNORECASE)
+
+
+def find_unsourced_positions(text: str):
+    """
+    Keyword tables that print a current position without saying where it
+    came from, or that give every keyword a position.
+
+    Returns [(header, why)].
+    """
+    out = []
+    for header, rows in _tables(text):
+        # Only a per-keyword table. A baseline/objectives table has one row
+        # per metric and is allowed its Today column — that figure is an
+        # aggregate with its own source line in the prose.
+        if not any(re.search(r"keyword|search term|phrase|term", h) for h in header):
+            continue
+        for i, h in enumerate(header):
+            bare = re.sub(r"\s*\(.*?\)\s*", "", h).strip()
+            if not POSITION_HEADER.fullmatch(bare):
+                continue
+
+            vals = [c[i].strip() for c in rows if i < len(c) and c[i].strip()]
+            if not vals:
+                continue
+
+            if not POSITION_SOURCED.search(h):
+                out.append(("| " + " | ".join(header) + " |",
+                            f'the "{h}" column does not say where the position came '
+                            "from. Put the source and the date in the header — "
+                            '"Position (Search Console, 10 Nov)" — or take the column out'))
+
+            numeric = [v for v in vals if re.fullmatch(r"\d+(?:\.\d+)?", v)]
+            unranked = [v for v in vals if NOT_RANKING.fullmatch(v)]
+            if numeric and not unranked:
+                out.append(("| " + " | ".join(header) + " |",
+                            f'every one of the {len(vals)} keywords has a position and '
+                            "none reads Not ranking. A client being sold a strategy does "
+                            "not already rank for all of their target keywords — this is "
+                            "what a fabricated column looks like"))
+            top = [v for v in numeric if float(v) <= 3]
+            if len(top) > max(1, len(numeric) // 4):
+                out.append(("| " + " | ".join(header) + " |",
+                            f"{len(top)} of {len(numeric)} keywords are in the top three "
+                            "already. Check each one against the pull: a term that is "
+                            "already won is also a term with nothing left to gain, so if "
+                            "this is right the plan is aimed at the wrong keywords"))
+    return out
+
+
 def find_month_plan_problems(text: str):
     """Reporting, and client-dependent work, sitting next to a month."""
     rows = month_rows(text)
@@ -1979,6 +2059,29 @@ def main():
             failures += 1
         elif wills:
             print(f"\n[REVIEW] {len(wills)} sentence(s) put future work in the present tense")
+
+        # ── A ranking nobody measured ────────────────────────────────────
+        # Hard fail, and the only voice check in this file that is. Every
+        # other rule here is about how a true thing is said; this one is
+        # about a false thing being said at all.
+        pos = find_unsourced_positions(text)
+        if pos:
+            print(f"\n[FAIL] {len(pos)} keyword table(s) print a position nobody measured:")
+            seen = set()
+            for hdr, why in pos:
+                if hdr not in seen:
+                    print(f"       {hdr}")
+                    seen.add(hdr)
+                print(f"         → {why}")
+            print("       A strategy went out saying the client ranked 1 for a term they do")
+            print("       not rank for at all. Every value in a position column comes from a")
+            print("       pull, the header names the pull and the date, and a keyword the")
+            print("       pull did not return reads \"Not ranking\" — never a blank, never a")
+            print("       number. get_search_console_queries is measured; Ahrefs is an")
+            print("       estimate and says so.")
+            failures += 1
+        else:
+            print("\n[OK] No position is claimed without a source behind it")
 
         # Our own planning vocabulary, on a page a client reads.
         shorthand = find_month_table_shorthand(text)
