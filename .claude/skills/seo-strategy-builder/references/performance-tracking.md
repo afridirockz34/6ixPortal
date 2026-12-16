@@ -123,6 +123,26 @@ one only where the strategy argues for it; the advisor can always set their own.
 | `gmb_posts` | Posts this month | higher |
 | `gmb_avg_rank` | Average map rank across the local grid | **lower** |
 | `gmb_grid_coverage` | Share of grid points they appear on | higher |
+| `gmb_top3_points` | Grid points where the profile is in the top three | higher |
+| `gmb_top3_pct` | The same as a share of the points tracked | higher |
+| `gmb_new_reviews` | Reviews collected since monitoring began, per month | higher |
+| `gmb_new_review_rating` | Average rating across those reviews | higher |
+| `gmb_review_reply_rate` | Share of reviews with a reply | higher |
+| `gmb_photos` | Photos added to the profile this month | higher |
+
+**`gmb_top3_points` is the local metric worth leading on.** It is the count
+of grid points where the profile sits in the top three — the local pack — out
+of the points the grid tracks, usually 49. It moves before the average does,
+it is the one figure a client can check from their own phone, and "we took
+you from 5 of 49 to 18 of 49" is a sentence a business owner understands
+without being taught what a rank grid is.
+
+**`gmb_new_reviews` is NOT the profile's lifetime review count.** It is what
+BrightLocal has collected since its report was created. A firm with about
+300 reviews on Google read 15 here, and the number was right while the label
+was wrong — which is worse, because nobody can tell it apart from a real
+one. Say the window every time it is quoted. The lifetime count lives on the
+Business Profile itself and is entered by hand.
 
 `gmb_avg_rank` is BrightLocal's `summary.avg_rank` from the rank grid. Quote
 it; never recompute it from the point values, because a point with `rank: 0`

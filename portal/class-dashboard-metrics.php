@@ -254,6 +254,187 @@ class Six_Dash_Metrics {
 		return $map[ sanitize_key( $slug ) ] ?? 'your service';
 	}
 
+	/**
+	 * The two columns the advisor's metric panel needs on six_metrics.
+	 *
+	 * `published` — does the customer see this row? The panel's checkbox.
+	 *   Defaults to 1, so every row that exists today keeps showing. A
+	 *   migration that hid live metrics would be a worse bug than the one
+	 *   it is fixing.
+	 *
+	 * `source` — which integration refreshes it, copied from the catalogue
+	 *   at write time. Stored rather than derived on every read so a row
+	 *   whose label the advisor renamed does not silently become manual.
+	 *
+	 * ADDED EXPLICITLY, NOT BY dbDelta. CLAUDE.md spells out why: dbDelta
+	 * does not ALTER an existing table when the statement says CREATE TABLE
+	 * IF NOT EXISTS, because its table-name regex captures "IF". A column
+	 * added to the CREATE statement is never applied to a live database,
+	 * and the UI then says "saved" while the write silently fails.
+	 */
+	public static function metric_columns() {
+		return array(
+			'published' => "TINYINT(1) NOT NULL DEFAULT 1",
+			'source'    => "VARCHAR(32) NOT NULL DEFAULT ''",
+		);
+	}
+
+	public static function ensure_metric_columns( $force = false ) {
+		global $wpdb;
+		static $memo = null;
+		if ( $memo !== null && ! $force ) return $memo;
+
+		$out  = array( 'added' => array(), 'failed' => array(), 'checked' => false );
+		$need = self::metric_columns();
+		$sig  = md5( wp_json_encode( $need ) );
+		if ( ! $force && get_option( 'six_metrics_columns_sig' ) === $sig ) {
+			return $memo = $out;
+		}
+
+		$tbl = $wpdb->prefix . 'six_metrics';
+		$here = function_exists( 'six_table_exists' )
+			? six_table_exists( $tbl )
+			: $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $tbl ) ) === $tbl;
+		// Fresh install: the table is not there yet. Do NOT record the
+		// signature, so this runs properly once it is.
+		if ( ! $here ) return $memo = $out;
+		$out['checked'] = true;
+
+		$have = array();
+		foreach ( (array) $wpdb->get_results( "SHOW COLUMNS FROM {$tbl}", ARRAY_A ) as $c ) {
+			$have[ strtolower( $c['Field'] ) ] = true;
+		}
+
+		$suppress = $wpdb->suppress_errors( true );
+		foreach ( $need as $col => $def ) {
+			if ( isset( $have[ strtolower( $col ) ] ) ) continue;
+			$ok = $wpdb->query( "ALTER TABLE {$tbl} ADD COLUMN `{$col}` {$def}" );
+			if ( $ok === false ) $out['failed'][ $col ] = $wpdb->last_error ?: 'ALTER failed';
+			else $out['added'][] = $col;
+		}
+		$wpdb->suppress_errors( $suppress );
+
+		// The signature is recorded ONLY when every column is there. A
+		// failed ALTER that recorded success would never be retried, and
+		// the panel would write to a column that does not exist — which in
+		// MySQL strict mode fails the whole UPDATE, not just that field.
+		if ( ! $out['failed'] ) {
+			update_option( 'six_metrics_columns_sig', $sig );
+		} else {
+			error_log( '6ix Metrics: could not add ' . implode( ', ', array_keys( $out['failed'] ) )
+			           . ' to ' . $tbl . ' — ' . implode( '; ', $out['failed'] ) );
+		}
+		return $memo = $out;
+	}
+
+	/* ── Where a figure comes from, and who keeps it current ─────────────
+	 *
+	 * The advisor's complaint, in his words: "I have to pull data each
+	 * time and then set the before value to the one that I added before as
+	 * now. It is a manual work."
+	 *
+	 * He is right, and the reason it was manual is that nothing in the
+	 * portal recorded WHICH metrics an integration can measure. Every row
+	 * looked the same, so every row was treated as hand-entered. `source`
+	 * on each catalogue entry fixes that, and these read it.
+	 */
+
+	/** Human name for each source, for the label on an advisor's metric box. */
+	public static function sources() {
+		return array(
+			'ga4'          => array( 'label' => 'Google Analytics', 'auto' => true ),
+			'gsc'          => array( 'label' => 'Search Console',   'auto' => true ),
+			'google-ads'   => array( 'label' => 'Google Ads',       'auto' => true ),
+			'ahrefs'       => array( 'label' => 'Ahrefs',           'auto' => true, 'estimate' => true ),
+			'brightlocal'  => array( 'label' => 'BrightLocal',      'auto' => true ),
+			'pagespeed'    => array( 'label' => 'PageSpeed',        'auto' => true ),
+			'crawl'        => array( 'label' => 'Site crawl',       'auto' => true ),
+			'manual'       => array( 'label' => 'Entered by hand',  'auto' => false ),
+		);
+	}
+
+	/** The source key for a metric key or label, defaulting to manual. */
+	public static function source_for( $key_or_label ) {
+		$needle = strtolower( trim( (string) $key_or_label ) );
+		if ( $needle === '' ) return 'manual';
+		foreach ( self::catalog() as $svc ) {
+			foreach ( $svc['metrics'] as $key => $m ) {
+				if ( $needle === $key || $needle === strtolower( $m['label'] ) ) {
+					return $m['source'] ?? 'manual';
+				}
+			}
+		}
+		foreach ( self::extra_metrics() as $key => $m ) {
+			if ( $needle === $key || $needle === strtolower( $m['label'] ) ) {
+				return $m['source'] ?? 'manual';
+			}
+		}
+		// Not in the catalogue at all: a row the advisor typed themselves.
+		// Nothing refreshes it, and the panel has to say so — a stale custom
+		// figure beside six live ones is the worst row on the dashboard,
+		// because it looks exactly like the ones that are current.
+		return 'manual';
+	}
+
+	/** Does anything refresh this on its own? */
+	public static function is_auto( $key_or_label ) {
+		$src = self::source_for( $key_or_label );
+		$all = self::sources();
+		return ! empty( $all[ $src ]['auto'] );
+	}
+
+	/** Is this a row the advisor invented, rather than one from the catalogue? */
+	public static function is_custom( $key_or_label ) {
+		$needle = strtolower( trim( (string) $key_or_label ) );
+		if ( $needle === '' ) return true;
+		foreach ( self::catalog() as $svc ) {
+			foreach ( $svc['metrics'] as $key => $m ) {
+				if ( $needle === $key || $needle === strtolower( $m['label'] ) ) return false;
+			}
+		}
+		foreach ( self::extra_metrics() as $key => $m ) {
+			if ( $needle === $key || $needle === strtolower( $m['label'] ) ) return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Every metric that COULD be measured for a service, whether or not a
+	 * figure has been saved for it yet.
+	 *
+	 * This is what the advisor's panel draws: one box per metric, each
+	 * saying where it comes from and whether anything keeps it current. A
+	 * metric with no row yet still gets a box, because "we could measure
+	 * this and nobody has turned it on" is the thing the advisor needs to
+	 * see — it is invisible in a list built only from saved rows.
+	 *
+	 * @return array[] key => label, unit, source, source_label, auto, custom
+	 */
+	public static function measurable( $service_slug ) {
+		$cat = self::catalog();
+		$svc = $cat[ sanitize_key( $service_slug ) ] ?? null;
+		if ( ! $svc ) return array();
+		$srcs = self::sources();
+		$out  = array();
+		foreach ( $svc['metrics'] as $key => $m ) {
+			$src = $m['source'] ?? 'manual';
+			$out[ $key ] = array(
+				'key'          => $key,
+				'label'        => $m['label'],
+				'unit'         => $m['unit'] ?? '',
+				'prefix'       => $m['prefix'] ?? '',
+				'suffix'       => $m['suffix'] ?? '',
+				'lower_better' => ! empty( $m['lower_better'] ),
+				'source'       => $src,
+				'source_label' => $srcs[ $src ]['label'] ?? $src,
+				'auto'         => ! empty( $srcs[ $src ]['auto'] ),
+				'estimate'     => ! empty( $srcs[ $src ]['estimate'] ),
+				'custom'       => false,
+			);
+		}
+		return $out;
+	}
+
 	public static function number( $raw ) {
 		if ( $raw === null || $raw === '' ) return null;
 		if ( is_numeric( $raw ) ) return (float) $raw;
@@ -300,10 +481,10 @@ class Six_Dash_Metrics {
 				'label'   => 'SEO',
 				'accent'  => array( '#56D364', '#10b981' ),
 				'metrics' => array(
-					'organic_visitors' => array( 'label' => 'Organic Visitors', 'suffix' => '/mo', 'unit' => 'visitors per month' ),
-					'keywords_page1'   => array( 'label' => 'Keywords on Page 1', 'unit' => 'keywords, right now' ),
-					'keywords_tracked' => array( 'label' => 'Keywords Tracked',   'unit' => 'keywords, right now' ),
-					'seo_avg_position' => array( 'label' => 'Avg Position', 'lower_better' => true, 'unit' => 'average rank across tracked keywords' ),
+					'organic_visitors' => array( 'label' => 'Organic Visitors', 'suffix' => '/mo', 'unit' => 'visitors per month' , 'source' => 'ga4'),
+					'keywords_page1'   => array( 'label' => 'Keywords on Page 1', 'unit' => 'keywords, right now' , 'source' => 'ahrefs'),
+					'keywords_tracked' => array( 'label' => 'Keywords Tracked',   'unit' => 'keywords, right now' , 'source' => 'ahrefs'),
+					'seo_avg_position' => array( 'label' => 'Avg Position', 'lower_better' => true, 'unit' => 'average rank across tracked keywords' , 'source' => 'gsc'),
 					// Site health. Both improve by FALLING, and both sit at the
 					// end of this list deliberately: cards() fills its stat
 					// slots from the first keys, so these become targetable
@@ -311,33 +492,46 @@ class Six_Dash_Metrics {
 					// Before they were here they had no key at all, which is
 					// why "On-page Issues" could never hold a target — the
 					// metrics wizard writes by key, and there was none to write.
-					'onpage_issues'    => array( 'label' => 'On-page Issues', 'lower_better' => true, 'unit' => 'issues outstanding' ),
-					'page_load_ms'     => array( 'label' => 'Page Load (ms)', 'suffix' => 'ms', 'lower_better' => true, 'unit' => 'milliseconds to first render' ),
+					'onpage_issues'    => array( 'label' => 'On-page Issues', 'lower_better' => true, 'unit' => 'issues outstanding' , 'source' => 'crawl'),
+					'page_load_ms'     => array( 'label' => 'Page Load (ms)', 'suffix' => 'ms', 'lower_better' => true, 'unit' => 'milliseconds to first render' , 'source' => 'pagespeed'),
 				),
 			),
 			'google-ads' => array(
 				'label'   => 'Google Ads',
 				'accent'  => array( '#6ACAFD', '#3b82f6' ),
 				'metrics' => array(
-					'paid_clicks'     => array( 'label' => 'Ad Clicks',      'suffix' => '/mo', 'unit' => 'clicks per month' ),
-					'ads_leads'       => array( 'label' => 'Leads from Ads', 'suffix' => '/mo', 'unit' => 'leads per month' ),
-					'ads_impressions' => array( 'label' => 'Impressions',    'suffix' => '/mo', 'unit' => 'impressions per month' ),
-					'ads_cpc'         => array( 'label' => 'Avg Cost / Click', 'prefix' => '$', 'lower_better' => true, 'unit' => 'dollars per click' ),
+					'paid_clicks'     => array( 'label' => 'Ad Clicks',      'suffix' => '/mo', 'unit' => 'clicks per month' , 'source' => 'google-ads'),
+					'ads_leads'       => array( 'label' => 'Leads from Ads', 'suffix' => '/mo', 'unit' => 'leads per month' , 'source' => 'google-ads'),
+					'ads_impressions' => array( 'label' => 'Impressions',    'suffix' => '/mo', 'unit' => 'impressions per month' , 'source' => 'google-ads'),
+					'ads_cpc'         => array( 'label' => 'Avg Cost / Click', 'prefix' => '$', 'lower_better' => true, 'unit' => 'dollars per click' , 'source' => 'google-ads'),
 				),
 			),
 			'google-business' => array(
 				'label'   => 'Google Business',
 				'accent'  => array( '#FF6699', '#8781BA' ),
 				'metrics' => array(
-					'gmb_views'      => array( 'label' => 'Map Views',          'suffix' => '/mo', 'unit' => 'views per month' ),
-					'gmb_calls'      => array( 'label' => 'Calls from Maps',    'suffix' => '/mo', 'unit' => 'calls per month' ),
-					'gmb_directions' => array( 'label' => 'Direction Requests', 'suffix' => '/mo', 'unit' => 'requests per month' ),
-					'gmb_posts'      => array( 'label' => 'Posts This Month',   'unit' => 'posts per month' ),
+					'gmb_views'      => array( 'label' => 'Map Views',          'suffix' => '/mo', 'unit' => 'views per month' , 'source' => 'manual'),
+					'gmb_calls'      => array( 'label' => 'Calls from Maps',    'suffix' => '/mo', 'unit' => 'calls per month' , 'source' => 'manual'),
+					'gmb_directions' => array( 'label' => 'Direction Requests', 'suffix' => '/mo', 'unit' => 'requests per month' , 'source' => 'manual'),
+					'gmb_posts'      => array( 'label' => 'Posts This Month',   'unit' => 'posts per month' , 'source' => 'manual'),
 					// What BrightLocal can actually measure. Average map rank
 					// improves by falling, which lower_is_better() has to know
 					// or the card paints progress backwards.
-					'gmb_avg_rank'     => array( 'label' => 'Average Map Rank', 'unit' => 'across the local grid', 'lower_better' => true ),
-					'gmb_grid_coverage'=> array( 'label' => 'Map Coverage',     'suffix' => '%', 'unit' => 'of the grid where they appear' ),
+					'gmb_avg_rank'     => array( 'label' => 'Average Map Rank', 'unit' => 'across the local grid', 'lower_better' => true , 'source' => 'brightlocal'),
+					'gmb_grid_coverage'=> array( 'label' => 'Map Coverage',     'suffix' => '%', 'unit' => 'of the grid where they appear' , 'source' => 'brightlocal'),
+					// Asked for by name: "GMB posts this month, top 3 in the
+					// measuring keywords in all the 49 grid points, and a few
+					// others that can measure the GMB progress."
+					//
+					// gmb_top3_points is the one that moves first and the one a
+					// client can check from their own phone, which is why the
+					// strategy's objectives table reaches for it too.
+					'gmb_top3_points'  => array( 'label' => 'Grid Points in the Top 3', 'unit' => 'of the points we track, across the tracked keywords', 'source' => 'brightlocal' ),
+					'gmb_top3_pct'     => array( 'label' => 'Share of the Map in the Top 3', 'suffix' => '%', 'unit' => 'of tracked grid points', 'source' => 'brightlocal' ),
+					'gmb_new_reviews'  => array( 'label' => 'New Reviews', 'suffix' => '/mo', 'unit' => 'reviews collected since monitoring began, not the profile total', 'source' => 'brightlocal' ),
+					'gmb_new_review_rating' => array( 'label' => 'Rating on New Reviews', 'unit' => 'stars across the reviews collected', 'source' => 'brightlocal' ),
+					'gmb_review_reply_rate' => array( 'label' => 'Reviews Answered', 'suffix' => '%', 'unit' => 'of reviews with a reply', 'source' => 'brightlocal' ),
+					'gmb_photos'       => array( 'label' => 'Photos Added', 'suffix' => '/mo', 'unit' => 'photos added to the profile this month', 'source' => 'manual' ),
 				),
 			),
 		);
@@ -351,10 +545,10 @@ class Six_Dash_Metrics {
 	public static function extra_metrics() {
 		return array(
 			'visitors_baseline' => array( 'label' => 'Visitors Before Us', 'unit' => 'visitors per month, before we started',
-			                              'hint' => 'The baseline the visitors graph is drawn from.' ),
-			'total_visitors'    => array( 'label' => 'Total Visitors',  'unit' => 'sessions per month, all sources' ),
-			'new_customers'     => array( 'label' => 'New Customers',   'unit' => 'new customers per month' ),
-			'sales_revenue'     => array( 'label' => 'Sales Revenue',   'prefix' => '$', 'unit' => 'dollars per month' ),
+			                              'hint' => 'The baseline the visitors graph is drawn from.' , 'source' => 'manual'),
+			'total_visitors'    => array( 'label' => 'Total Visitors',  'unit' => 'sessions per month, all sources' , 'source' => 'ga4'),
+			'new_customers'     => array( 'label' => 'New Customers',   'unit' => 'new customers per month' , 'source' => 'manual'),
+			'sales_revenue'     => array( 'label' => 'Sales Revenue',   'prefix' => '$', 'unit' => 'dollars per month' , 'source' => 'manual'),
 		);
 	}
 
@@ -1397,3 +1591,16 @@ class Six_Dash_Metrics {
 		);
 	}
 }
+
+/* The panel's two columns, added on the same hooks the questionnaire's
+   migration uses: admin_init for a logged-in admin, and init at priority 2
+   so a front-end request on a site nobody has opened wp-admin on still
+   gets them. Memoised and signature-gated, so it is one option read on
+   every other request. */
+// Guarded: the test suite loads this class on its own to check the metric
+// arithmetic, with no WordPress around it.
+if ( function_exists( 'add_action' ) ) {
+	add_action( 'admin_init', array( 'Six_Dash_Metrics', 'ensure_metric_columns' ) );
+	add_action( 'init',       array( 'Six_Dash_Metrics', 'ensure_metric_columns' ), 2 );
+}
+

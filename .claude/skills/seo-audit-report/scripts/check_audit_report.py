@@ -915,7 +915,7 @@ def find_overloaded_sentences(text: str):
     independent statement wearing a comma.
     """
     out = []
-    for s in sentences(text):
+    for s in (_flat(x) for x in sentences(text)):
         if s.lstrip().startswith(("|", ">", "#", "-", "*")):
             continue                      # tables, quotes, headings, lists
         figs = _figures(s)
@@ -931,6 +931,17 @@ def find_overloaded_sentences(text: str):
     return out
 
 
+def _flat(s: str) -> str:
+    """One line, single-spaced.
+
+    Rule 0 is matched on flattened text because these documents are hard-
+    wrapped: "In\nother words" is a restatement the reader sees and a regex
+    with \b in it does not, and the first version of this check failed a
+    paragraph for lacking the phrase it opens with.
+    """
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def _figures(s: str):
     """Figures in a sentence, with ranges collapsed to one.
 
@@ -940,6 +951,16 @@ def _figures(s: str):
     """
     # A RANGE IS ONE FACT. "between 50 and 60 characters" is one statement
     # about a range, and counting it as two failed a correctly written check.
+    s = _flat(s)
+    # AN INVENTORY IS ONE FACT. "10 service pages, 5 city hub pages, 11
+    # further city pages, 12 neighbourhood pages, 3 guides and 38 articles"
+    # is a list of what gets built — one idea, counted out. The reader is
+    # not asked to hold six separate things, any more than they are by the
+    # benchmark's three keyword volumes. Collapse a run of three or more
+    # "<count> <thing>" items into one.
+    s = re.sub(r"(?:(?<![\w.])\d[\d,]*\s+[a-z][a-z-]*(?:\s+[a-z][a-z-]*){0,3}"
+               r"(?:,\s*|,?\s+and\s+)){2,}(?<![\w.])\d[\d,]*\s+[a-z][a-z-]*"
+               r"(?:\s+[a-z][a-z-]*){0,3}", " <inventory> ", s)
     s = re.sub(r"(?<![\w.])\d[\d,]*(?:\.\d+)?\s*(?:to|and|\u2013|\u2014|-)\s*"
                r"\d[\d,]*(?:\.\d+)?", " <range> ", s)
 
@@ -973,7 +994,7 @@ def find_unexplained_figures(text: str):
         figs = _figures(para)
         if len(figs) < RESTATEMENT_MIN_FIGS:
             continue
-        if RESTATEMENT.search(para):
+        if RESTATEMENT.search(_flat(para)):
             continue
         out.append((para[:160], len(figs)))
     return out
