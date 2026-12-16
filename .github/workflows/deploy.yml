@@ -74,6 +74,7 @@ jobs:
             --exclude '.github' \
             --exclude 'docs' \
             --exclude '*.md' \
+            --exclude 'tools' \
             --exclude 'push-to-github.sh' \
             ./ /tmp/deploy/
           echo "Files to deploy:"
