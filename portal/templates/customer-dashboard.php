@@ -23,7 +23,18 @@ $advisor     = $advisor_id ? get_userdata( $advisor_id ) : null;
 // tab to decide whether to show a "Your Team" breakdown at all.
 $all_advisors = six_get_client_advisors_grouped( $user_id );
 $services    = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}six_client_services WHERE client_id=%d ORDER BY status DESC", $user_id ) );
+/* Only what the advisor ticked.
+ *
+ * Filtered in PHP rather than in the WHERE clause on purpose: `published`
+ * is added by a migration, and a database it has not reached yet would
+ * fail the whole query on an unknown column and leave the customer with a
+ * blank dashboard. An absent column means every row shows, which is the
+ * behaviour before the column existed and the column's own default. */
+if ( class_exists( 'Six_Dash_Metrics' ) ) Six_Dash_Metrics::ensure_metric_columns();
 $metrics     = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}six_metrics WHERE client_id=%d ORDER BY service_slug,label", $user_id ) );
+$metrics     = array_values( array_filter( (array) $metrics, function ( $m ) {
+	return ! isset( $m->published ) || (int) $m->published === 1;
+} ) );
 $recs        = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}six_recommendations WHERE client_id=%d AND status='active' ORDER BY created_at DESC LIMIT 10", $user_id ) );
 $reports     = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}six_reports WHERE client_id=%d ORDER BY created_at DESC", $user_id ) );
 $checkout    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}six_checkout_progress WHERE user_id=%d", $user_id ) );
@@ -731,7 +742,6 @@ if ( $web_proj && $web_proj['total'] > 0 ):
 /* ── Dashboard Hero Styles ───────────────────────────────────────────────── */
 .six-nav-icon{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:18px;height:18px}
 .six-nav-icon svg{width:16px;height:16px;display:block}
-.six-greeting-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;flex-wrap:wrap;gap:12px}
 
 /* KPI Row */
 .six-kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
@@ -822,7 +832,7 @@ if ( $web_proj && $web_proj['total'] > 0 ):
 .six-adv-footer{color:var(--text3)}
 
 /* Greeting */
-.six-greeting-row h1,.six-page-title{color:var(--text1)}
+.six-page-title{color:var(--text1)}
 .six-page-sub{color:var(--text2)}
 
 /* Legend */
@@ -2851,6 +2861,15 @@ $next_billing=date('M 1, Y',strtotime('first day of next month'));
 </div>
 
 <style>
+/* ── The greeting row ────────────────────────────────────────────────────
+   Used by the Overview tab AND the Questionnaire tab, and it was styled
+   inside `if($active_tab==='overview')`. So on the questionnaire the row
+   lost its flex: the heading and the progress figure beside it stacked, and
+   the 22px below it went with them. Same fault as the target graphs below,
+   found by tools/tests/test_css_reach.php. */
+.six-greeting-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;flex-wrap:wrap;gap:12px}
+.six-greeting-row h1{color:var(--text1)}
+
 /* ── Target graphs and the service-page switch ───────────────────────────
    These live in the always-emitted stylesheet, not in the Overview tab's
    own <style> block, which is where they were first written. That block is
@@ -2910,7 +2929,6 @@ $next_billing=date('M 1, Y',strtotime('first day of next month'));
 .six-svc-switch button[aria-selected="true"]{color:#fff;background:linear-gradient(135deg,#FF6699,#8781BA)}
 
 
-.six-ai-badge{font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase;background:linear-gradient(135deg,var(--pink),#8781BA);color:white;padding:3px 8px;border-radius:100px}
 .six-ai-body{font-size:13px;color:var(--text2);line-height:1.8;min-height:60px}
 .six-ai-loading{display:flex;align-items:center;gap:10px;color:var(--text3);font-size:12px;padding:8px 0}
 .six-ai-spinner{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,102,153,0.3);border-top-color:var(--pink);animation:aiSpin 0.8s linear infinite;flex-shrink:0}

@@ -320,6 +320,27 @@ def find_spelling_slips(text: str):
     return sorted(seen.items())
 
 
+# The client's words: "instead of using 'search term' use keywords". It is
+# the word he uses himself and the word Ahrefs, Search Console and every
+# other screen he looks at uses. "Search term" is a Google Ads label that
+# means something slightly different, and a report that mixes the two makes
+# the reader wonder which one it means.
+WORD_CHOICE = (
+    (re.compile(r"\bsearch terms\b", re.I), "keywords"),
+    (re.compile(r"\bsearch term\b", re.I), "keyword"),
+)
+
+
+def find_word_choice(text: str):
+    """House wording that is a decision, not a preference."""
+    out = []
+    for pattern, want in WORD_CHOICE:
+        m = pattern.search(text)
+        if m:
+            out.append((m.group(0), want))
+    return out
+
+
 def strip_markup(text: str) -> str:
     """
     HTML to the words a reader actually sees.
@@ -820,6 +841,417 @@ def find_opening_problems(data):
     return out
 
 
+# ── One fact, one home ────────────────────────────────────────────────────
+#
+# Rule 0 governs a sentence. It cannot see that the same finding has been
+# told three times in three different blocks, which is what "a lot of
+# repetitive information" actually meant.
+#
+# The audit grew a block per idea and never lost one. A weakness called
+# "Technical and on-page" ends up in the scorecard as a graded row, again as
+# a narrative `sections` entry with a finding and a recommendation, and a
+# third time as a `checks` group with a lede, a verdict and five items. All
+# three are accurate. The reader meets the same problem three times and
+# concludes, correctly, that the document is padded.
+#
+# So each fact gets one home, chosen by what the reader does with it:
+#
+#   a score      → the scorecard. Once. The gauge is its total, not a repeat.
+#   a finding    → its check, next to the evidence that makes it checkable.
+#   an action    → the recommendations table. Once.
+#   a figure     → wherever it is first stated, and nowhere after.
+#
+# `sections` is what is left over from the structure before the check block,
+# and it is the block that duplicates. It survives only for a finding with
+# no check and no scorecard row behind it.
+
+def _norm_subject(s):
+    """
+    A heading reduced to the subject it is about, for comparison.
+
+    "Technical and on-page", "Technical / on-page" and "On-page" are one
+    subject written three ways, and a check that only matched them exactly
+    would miss every real case.
+    """
+    s = re.sub(r"[^a-z0-9 ]+", " ", str(s).lower())
+    s = re.sub(r"\b(?:and|the|a|an|of|for|your|our|seo)\b", " ", s)
+    return " ".join(sorted(set(w for w in s.split() if len(w) > 2)))
+
+
+def _subjects_overlap(a, b):
+    """True when two headings are about the same thing."""
+    sa, sb = set(_norm_subject(a).split()), set(_norm_subject(b).split())
+    if not sa or not sb:
+        return False
+    return sa <= sb or sb <= sa
+
+
+SPELLED = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
+           "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+           "eleven": "11", "twelve": "12", "thirteen": "13", "fourteen": "14",
+           "fifteen": "15", "sixteen": "16", "seventeen": "17",
+           "eighteen": "18", "nineteen": "19", "twenty": "20"}
+
+
+def _tile_figures(s):
+    """
+    Every measurement in a string, as comparable tokens.
+
+    "3.2s" and "3.2 seconds" are one figure. So are "4" and "Four". A unit is
+    dropped, because the tile writes "3.2s" where the prose writes "3.2
+    seconds" and they are the same reading either way.
+    """
+    s = str(s).lower()
+    for word, digit in SPELLED.items():
+        s = re.sub(rf"\b{word}\b", digit, s)
+    out = set()
+    for m in re.finditer(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)", s):
+        out.add(m.group(1).replace(",", "").rstrip("0").rstrip(".")
+                if "." in m.group(1) else m.group(1).replace(",", ""))
+    return out
+
+
+def _action_key(s):
+    """An action reduced to its content words, so two phrasings match."""
+    s = re.sub(r"[^a-z0-9 ]+", " ", str(s).lower())
+    stop = {"the", "a", "an", "and", "or", "to", "of", "for", "on", "in", "with",
+            "your", "our", "we", "would", "will", "every", "each", "all", "that",
+            "this", "it", "is", "are", "be", "add", "set", "up"}
+    return frozenset(w for w in s.split() if len(w) > 3 and w not in stop)
+
+
+def find_restated_findings(data):
+    """
+    Returns a list of (problem, remedy) for a fact told in more than one block.
+
+    Advisory, and in the PASS gate. None of it stops the report rendering —
+    it reads padded, which is the complaint, not broken.
+    """
+    out = []
+    sections = data.get("sections") or []
+    scorecard = data.get("scorecard") or []
+    groups = data.get("checks") or []
+
+    # 1. A narrative section about a subject that already has a graded row or
+    #    a check group. This is the big one: it is most of `sections`.
+    for sec in sections:
+        if not isinstance(sec, dict):
+            continue
+        heading = str(sec.get("category") or sec.get("title") or "").strip()
+        if not heading:
+            continue
+        for row in scorecard:
+            if isinstance(row, dict) and _subjects_overlap(heading, row.get("category")):
+                out.append((
+                    f'"{heading}" is both a scorecard row and a section of its own',
+                    "the scorecard row carries the grade and the verdict; delete the "
+                    "section and put its evidence in a check under that category"))
+                break
+        else:
+            for g in groups:
+                if isinstance(g, dict) and _subjects_overlap(heading, g.get("group")):
+                    out.append((
+                        f'"{heading}" is told twice — as a section and as the '
+                        f'"{g.get("group")}" check group',
+                        "the check group is the one with the evidence under it. Delete "
+                        "the section; a finding worth stating is worth a check"))
+                    break
+
+    # 2. The same action in the recommendations table and in a section's
+    #    teaser. The table is the one a reader can scan.
+    recs = data.get("recommendations") or {}
+    rows = recs.get("rows") if isinstance(recs, dict) else recs
+    rec_keys = {}
+    for r in rows or []:
+        if isinstance(r, dict) and r.get("action"):
+            rec_keys[_action_key(r["action"])] = str(r["action"])
+    for sec in sections:
+        if not isinstance(sec, dict) or not sec.get("teaser"):
+            continue
+        key = _action_key(sec["teaser"])
+        if not key:
+            continue
+        for rk, action in rec_keys.items():
+            if rk and (key <= rk or rk <= key or len(key & rk) >= 3):
+                out.append((
+                    f'"{str(sec["teaser"])[:52]}…" is already a recommendation row '
+                    f'("{action[:40]}")',
+                    "one list of actions, not an action repeated beside every finding"))
+                break
+
+    # 3. A stat tile repeating a figure the summary prose already states.
+    #    A tile exists to carry a figure the prose does NOT, so the reader
+    #    gets two things from one page instead of the same thing twice.
+    #
+    #    This uses its own figure extraction rather than Rule 0's. Rule 0
+    #    counts facts in a sentence and deliberately ignores small numbers —
+    #    "one of the four" is not a measurement. A tile is nothing BUT a
+    #    measurement, so here a 4 beside "in the top three" is the same figure
+    #    as "Four of those sit in the top three", and that is the pair the
+    #    client was reading twice. Tiles are short, so this is cheap to scan
+    #    and has little to trip over.
+    summary = data.get("summary") or []
+    if isinstance(summary, str):
+        summary = [summary]
+    prose_figs = _tile_figures(" ".join(str(s) for s in summary))
+    for tile in data.get("headlines") or []:
+        if not isinstance(tile, dict):
+            continue
+        for fig in _tile_figures(str(tile.get("value", ""))):
+            if fig in prose_figs:
+                out.append((
+                    f'the tile "{fig} — {str(tile.get("label", ""))[:38]}" repeats a '
+                    f'figure the executive summary already states',
+                    "a tile carries a figure the prose does not, or the prose says "
+                    "what the tile's figure means and drops the number"))
+                break
+
+    # 4. The same verdict sentence on a scorecard row and on its check group.
+    for row in scorecard:
+        if not isinstance(row, dict) or not row.get("verdict"):
+            continue
+        rv = _action_key(row["verdict"])
+        if len(rv) < 3:
+            continue
+        for g in groups:
+            if not isinstance(g, dict) or not g.get("verdict"):
+                continue
+            if not _subjects_overlap(row.get("category"), g.get("group")):
+                continue
+            gv = _action_key(g["verdict"])
+            if gv and len(rv & gv) >= max(3, min(len(rv), len(gv)) - 1):
+                out.append((
+                    f'the verdict on "{row.get("category")}" is the same sentence in '
+                    f'the scorecard and under the "{g.get("group")}" checks',
+                    "the scorecard says where it stands; the check group says what "
+                    "the evidence under it shows. Write the second one"))
+                break
+    return out
+
+
+def sentences(text: str) -> list:
+    """Rough sentence split. Good enough to count figures and find a join."""
+    parts = re.split(r"(?<=[.!?])\s+|\n{2,}", text)
+    return [p.strip() for p in parts if p.strip()]
+
+
+# ── Rule 0: one sentence, one fact, then say what it means ────────────────
+#
+# The rule the client asked for, pointing at a line from a finished audit:
+#
+#     "Google search sent donkeytees.ca 201 visits in the last 30 days, and
+#      those visits produced 31 of the 71 conversions Donkey Tees' analytics
+#      recorded over the same period."
+#
+#     — "You can't even understand this line."
+#
+# Nothing in it is false. Four separate things make it unreadable, and each
+# has its own detector below. The approved rewrite is in plain-language.md,
+# Rule 0; it is three sentences and an "In other words".
+
+# A figure: 201, 9,641, 4.8, 28%, $7,400. Not a year, not a position in a
+# list, not a bare one-digit count — those are not what overloads a sentence.
+FIGURE = re.compile(r"(?<![\w.])(?:\$\s?)?\d{1,3}(?:,\d{3})+|(?<![\w.])\d{2,}(?:\.\d+)?%?")
+
+# What joins two independent facts into one sentence.
+# NARROWED, because the first version failed the benchmark.
+#
+# It flagged this, which is correct writing:
+#   "DUI Lawyer Toronto" receives approximately 2,300 monthly searches,
+#   while "Domestic Assault Lawyer Toronto" and "Sexual Assault Lawyer
+#   Toronto" receive 1,000 and 800 respectively.
+#
+# That is ONE kind of fact about three keywords — a parallel list. The
+# reader holds one idea, not three, and "while"/"whereas" introduce a
+# comparison of like with like, which is how volume and competitor figures
+# are supposed to be written.
+#
+# The failure the client pointed at has a different shape: 201 visits, then
+# what those visits PRODUCED, then a second conversion total. Different
+# measures chained by consequence, each a new thing to hold.
+#
+# So this matches the chain and not the comparison.
+FACT_JOIN = re.compile(
+    r",?\s+(?:and|but)\s+(?:those|these|that|this|it|they|none of|some of|all of)\b"
+    r"|,\s+(?:which|who)\s+(?:produced|generated|led|drove|brought|turned|resulted)\b"
+    r"|\s+—\s+\d", re.IGNORECASE)
+
+# "In other words", and its honest synonyms. A paragraph of figures needs one.
+RESTATEMENT = re.compile(
+    r"\b(?:in other words|put another way|in short|which means|that means|"
+    r"the point is|so[, ]|in practice|simply put|to put (?:it|that) plainly)\b",
+    re.IGNORECASE)
+
+# A machine doing something to a domain. "Google search sent donkeytees.ca
+# 201 visits." The people are the subject: "201 people came from Google."
+MACHINE_SUBJECT = re.compile(
+    r"\b(?:google(?:\s+search)?|search|the search engine|ahrefs|search console|ga4|analytics)\b"
+    r"\s+(?:sent|brought|drove|delivered|pushed|produced|gave|served)\s+"
+    r"(?:\w+\.(?:ca|com|co|net|org|io)\b|(?:the|your|their)\s+(?:site|website|page))",
+    re.IGNORECASE)
+
+# A possessive chain standing in for a clause: "the 71 conversions Donkey
+# Tees' analytics recorded over the same period".
+POSSESSIVE_CHAIN = re.compile(
+    r"\b\w+(?:'s|s')\s+(?:analytics|data|figures|numbers|dashboard|account|"
+    r"profile|records?|reporting)\s+(?:recorded|showed|reported|measured|logged|captured)\b",
+    re.IGNORECASE)
+
+# The writer admiring their own framing instead of saying the thing.
+SELF_ADMIRING = [
+    (r"\b(?:that|this|the)\s+\w+\s+is\s+the\s+(?:whole\s+)?(?:argument|opportunity|story|point|finding)\b"
+     r"(?:\s+(?:for|in|of)\s+\w+)?",
+     "say the thing, not that you have said it well"),
+    (r"\bin one line\b|\bin a single (?:line|number|sentence)\b",
+     "announcing the brevity costs the brevity"),
+    (r"\bthe shape of (?:that|this|it) is\b|\bis \w+ and \w+ at the same time\b",
+     "a literary construction where a plain one was available"),
+    (r"\b(?:still\s+)?open ground\b|\bgreen ?field\b|\blow-hanging\b",
+     "metaphor. Say what is actually true of the pages"),
+    (r"\bwhich is (?:exactly )?what makes (?:it|this|that)\b",
+     "the writer explaining their own point back to the reader"),
+]
+
+ONE_FACT_LIMIT = 0          # per 1,000 words — none of these survive
+RESTATEMENT_MIN_FIGS = 3    # a paragraph with this many figures needs one
+
+
+def find_overloaded_sentences(text: str):
+    """Sentences carrying two or more independent facts.
+
+    Two figures alone is not the fault — "31 of 71" is one fact. The fault is
+    two figures with a joining clause between them, which is a second
+    independent statement wearing a comma.
+    """
+    out = []
+    for s in (_flat(x) for x in sentences(text)):
+        if s.lstrip().startswith(("|", ">", "#", "-", "*")):
+            continue                      # tables, quotes, headings, lists
+        figs = _figures(s)
+        if len(figs) < 2:
+            continue
+        joins = FACT_JOIN.findall(s)
+        if not joins:
+            continue
+        # A join BETWEEN two figures, not before the first or after the last.
+        first, last = s.find(figs[0]), s.rfind(figs[-1])
+        if any(first < m.start() < last for m in FACT_JOIN.finditer(s)):
+            out.append((s[:160], len(figs)))
+    return out
+
+
+def _flat(s: str) -> str:
+    """One line, single-spaced.
+
+    Rule 0 is matched on flattened text because these documents are hard-
+    wrapped: "In\nother words" is a restatement the reader sees and a regex
+    with \b in it does not, and the first version of this check failed a
+    paragraph for lacking the phrase it opens with.
+    """
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _figures(s: str):
+    """Figures in a sentence, with ranges collapsed to one.
+
+    "between 50 and 60 characters" is ONE fact about a range, not two facts
+    about two numbers, and counting it as two failed a correctly written
+    check. Same for "9 to 12" and "50-60".
+    """
+    # A RANGE IS ONE FACT. "between 50 and 60 characters" is one statement
+    # about a range, and counting it as two failed a correctly written check.
+    s = _flat(s)
+    # AN INVENTORY IS ONE FACT. "10 service pages, 5 city hub pages, 11
+    # further city pages, 12 neighbourhood pages, 3 guides and 38 articles"
+    # is a list of what gets built — one idea, counted out. The reader is
+    # not asked to hold six separate things, any more than they are by the
+    # benchmark's three keyword volumes. Collapse a run of three or more
+    # "<count> <thing>" items into one.
+    s = re.sub(r"(?:(?<![\w.])\d[\d,]*\s+[a-z][a-z-]*(?:\s+[a-z][a-z-]*){0,3}"
+               r"(?:,\s*|,?\s+and\s+)){2,}(?<![\w.])\d[\d,]*\s+[a-z][a-z-]*"
+               r"(?:\s+[a-z][a-z-]*){0,3}", " <inventory> ", s)
+    s = re.sub(r"(?<![\w.])\d[\d,]*(?:\.\d+)?\s*(?:to|and|\u2013|\u2014|-)\s*"
+               r"\d[\d,]*(?:\.\d+)?", " <range> ", s)
+
+    # A DATE AND A PERIOD ARE NOT FACTS BEING ASSERTED. They are what makes
+    # a figure a fact — "31,400 impressions over the 28 days to 4 November"
+    # is ONE measurement, properly periodised, and this file has a separate
+    # rule demanding that period. Counting it as two more facts penalised
+    # exactly what the other rule requires, and the suite caught it.
+    s = re.sub(r"\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
+               r"(?:\s+\d{4})?", " <date> ", s, flags=re.IGNORECASE)
+    s = re.sub(r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4}\b",
+               " <date> ", s, flags=re.IGNORECASE)
+    s = re.sub(r"\b\d[\d,]*\s*(?:day|week|month|year|quarter|hour|minute|second)s?\b",
+               " <period> ", s, flags=re.IGNORECASE)
+    s = re.sub(r"\b(?:19|20)\d{2}\b", " <year> ", s)
+    return FIGURE.findall(s)
+
+
+def find_unexplained_figures(text: str):
+    """Paragraphs of figures with no sentence saying what they mean.
+
+    Three numbers and no restatement is a paragraph the reader has to do the
+    work in. That is what "very technical" meant.
+    """
+    out = []
+    for para in [p.strip() for p in re.split(r"\n{2,}", text) if p.strip()]:
+        if para.lstrip().startswith(("|", ">", "#", "-", "*")):
+            continue
+        if len(para.split()) < 25:
+            continue
+        figs = _figures(para)
+        if len(figs) < RESTATEMENT_MIN_FIGS:
+            continue
+        if RESTATEMENT.search(_flat(para)):
+            continue
+        out.append((para[:160], len(figs)))
+    return out
+
+
+def find_machine_subjects(text: str):
+    return [m.group(0) for m in MACHINE_SUBJECT.finditer(text)]
+
+
+def find_possessive_chains(text: str):
+    return [m.group(0) for m in POSSESSIVE_CHAIN.finditer(text)]
+
+
+def find_self_admiring(text: str):
+    out = []
+    for pattern, why in SELF_ADMIRING:
+        for m in re.finditer(pattern, text, re.IGNORECASE):
+            out.append((re.sub(r"\s+", " ", m.group(0))[:90], why))
+    return out
+
+
+def find_repeated_figures(text: str, limit: int = 2):
+    """A distinctive figure printed more than twice in one document.
+
+    201 visits appeared in the summary prose, in a stat tile and in a
+    scorecard verdict — three times on two pages. A figure belongs to one
+    place; the prose beside a tile says what it MEANS, not what it is.
+
+    Only figures distinctive enough that a repeat is a repeat: four or more
+    characters, so "45" and "12" do not trip it.
+    """
+    # DENOMINATORS ARE NOT REPEATED FACTS. "out of 100" appears once per
+    # scorecard row and once per gauge, and flagging the eight of them as a
+    # figure printed eight times is the check firing on the report doing
+    # exactly what it should.
+    text = re.sub(r"\b(?:out of|of)\s+\d[\d,]*", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"/\s*\d[\d,]*", " ", text)
+
+    counts = {}
+    for m in FIGURE.finditer(text):
+        v = m.group(0).lstrip("$ ")
+        if len(v.replace(",", "").rstrip("%")) < 3:
+            continue
+        counts[v] = counts.get(v, 0) + 1
+    return sorted(((v, n) for v, n in counts.items() if n > limit),
+                  key=lambda x: -x[1])
+
+
 def find_bare_acronym_domains(text: str):
     """Acronym domains printed as if they were an organization's name."""
     seen, out = set(), []
@@ -952,6 +1384,20 @@ def main():
     # in the prose. The JSON is the source the skill tells you to write, so
     # it is the thing to check.
     prose = prose_only(sections) if suffix == ".json" else ""
+
+    # Rule 0 runs on the REPORT'S OWN PROSE: the summary, the weakness
+    # findings and the closing. Not on a check block.
+    #
+    # A check is deliberately two short sentences — what it found, then one
+    # generic line on why that thing matters — and "you have a title tag,
+    # but at 28 characters it's shorter than the 50 to 60 Google shows" is
+    # one fact correctly stated. Holding that pair to the restatement rule
+    # failed a check that was right, which is how a gate gets switched off.
+    rule0_prose = "\n\n".join(
+        body for heading, lvl, body in sections
+        if lvl == 2 and not heading.lower().startswith(SPEC_PREFIXES)
+        and not heading.lower().startswith("checks:") and body.strip()
+    ) if suffix == ".json" else ""
     voice_bad = []
 
     c_k, c_words = contraction_rate(prose) if prose else (None, 0)
@@ -995,6 +1441,72 @@ def main():
             print("  rather than roughly right. Keep the word \"estimated\".")
             print()
 
+    # ── Rule 0: one sentence, one fact ───────────────────────────────────
+    #
+    # Run on the prose only. A scorecard verdict and a check's evidence are
+    # specification, and holding a table cell to a prose rule fails every
+    # report for having a table in it.
+    voice0 = []
+    if rule0_prose:
+        over = find_overloaded_sentences( rule0_prose )
+        if over:
+            voice0.append("overloaded sentences")
+            print(f"REVIEW — {len(over)} sentence(s) carry more than one fact:")
+            for snip, n in over[:4]:
+                print(f"  …{snip}…")
+                print(f"      → {n} figures and a joining clause between them. Split it:")
+                print("        one sentence per figure, then one saying what they mean together.")
+            print()
+
+        unexplained = find_unexplained_figures( rule0_prose )
+        if unexplained:
+            voice0.append("figures with no restatement")
+            print(f"REVIEW — {len(unexplained)} paragraph(s) of figures never say what they mean:")
+            for snip, n in unexplained[:3]:
+                print(f"  …{snip}…")
+                print(f"      → {n} figures, no \"in other words\". The reader is doing the work.")
+            print("  The approved pattern: state each figure in its own sentence, then one")
+            print("  sentence with NO numbers in it saying what they mean together.")
+            print()
+
+        machines = find_machine_subjects( rule0_prose )
+        if machines:
+            voice0.append("machine as subject")
+            print("REVIEW — a machine is the subject and the website is the object:")
+            for m in machines[:4]:
+                print(f"  \"{m}…\"")
+            print("  Nobody talks like that. The people are the subject — \"201 people came")
+            print("  to the site from Google\", not \"Google sent the site 201 visits\".")
+            print()
+
+        chains = find_possessive_chains( rule0_prose )
+        if chains:
+            voice0.append("possessive chains")
+            print("REVIEW — a possessive chain doing the work of a clause:")
+            for c in chains[:4]:
+                print(f"  \"{c}\"")
+            print("  Three nouns deep before the verb. Write \"the website recorded 71\".")
+            print()
+
+        admiring = find_self_admiring( rule0_prose )
+        if admiring:
+            voice0.append("admiring the framing")
+            print("REVIEW — the writer admiring their own framing:")
+            for hit, why in admiring[:5]:
+                print(f"  \"{hit}\" — {why}")
+            print()
+
+    repeats = find_repeated_figures( text )
+    if repeats:
+        voice0.append("repeated figures")
+        print("REVIEW — figure(s) printed more than twice in one report:")
+        for v, n in repeats[:5]:
+            print(f"  {v} × {n}")
+        print("  A figure belongs to one place. If it is in a stat tile, the prose beside")
+        print("  it says what it MEANS rather than repeating it, and the scorecard row")
+        print("  does not carry it a third time.")
+        print()
+
     # ── The shape of the report ──────────────────────────────────────────
     # The opener, the recommendations list and the check blocks. None of
     # these blocks the report; all of them are in the PASS gate, because
@@ -1018,6 +1530,16 @@ def main():
             print(f"    → {remedy}")
         print()
 
+    # ── The same finding in three places ─────────────────────────────────
+    restated = find_restated_findings(data) if suffix == ".json" else []
+    if restated:
+        print("REVIEW — the same thing is said in more than one block")
+        print("  (see references/report-template.md, 'What each block has to earn'):")
+        for problem, remedy in restated:
+            print(f"  {problem}")
+            print(f"    → {remedy}")
+        print()
+
     # ── The rank grid ────────────────────────────────────────────────────
     grid_bad, grid_soft = check_local_grid(data) if suffix == ".json" else ([], [])
     for rows, label in ((grid_bad, "the local section is missing its rank grid"),
@@ -1028,6 +1550,13 @@ def main():
         for problem, remedy in rows:
             print(f"  {problem}")
             print(f"    → {remedy}")
+        print()
+
+    wording = find_word_choice(text)
+    if wording:
+        print("REVIEW — wording the client asked us to stop using:")
+        for found, want in wording:
+            print(f"  {found} \u2192 {want}")
         print()
 
     slips = find_spelling_slips(text)
@@ -1058,6 +1587,9 @@ def main():
         and not grid_bad
         and not opening
         and not chk_soft
+        and not restated
+        and not wording
+        and not voice0
     ):
         print("PASS — no unresolved placeholders, every weakness section has a severity")
         print("  rating, a closing/CTA section is present, an SEO Health Score is reported,")
@@ -1065,6 +1597,8 @@ def main():
         print("  every competitor is named rather than left as a")
         print("  domain, the tone states the opportunity rather than the client's shortfall,")
         print("  and no section reads like a full fix instead of a teaser.")
+        print("  Every sentence carries one fact, every paragraph of figures says what")
+        print("  they mean, and no figure is printed twice.")
         print("  It opens by saying what the report is, lists every recommendation")
         print("  before the evidence, and every check names the thing it checked,")
         print("  carries a mark, says what it found and why that thing matters.")

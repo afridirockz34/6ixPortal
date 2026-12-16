@@ -304,6 +304,22 @@ function six_system_email_seed_defaults() {
 			'customer_body'   => '',
 		),
 		array(
+			// Work landed on the client's site. ONE EMAIL A DAY, covering
+			// everything logged since the last one — a session rewriting a
+			// page set logs thirty-six entries in two minutes, and the
+			// per-row version of this is the abandonment flood again. The
+			// batching is in Six_Tracking::send_work_log_digests(); this
+			// template only renders.
+			'key'             => 'work_logged',
+			'title'           => 'System: Work Logged',
+			'owner_subject'   => '',
+			'owner_body'      => '',
+			'customer_enabled'=> 1,
+			'customer_subject'=> 'We made {change_count} changes to your site',
+			'customer_body'   => "Hi {client_name},\n\nWe've updated your work log. Here's what went live since {since}:\n\n{what_changed}\n\nEach one is on your dashboard with what it said before and what it says now, and how to check it yourself:\n{dashboard_url}\n\nThe 6ix Developers team",
+			'sms_body'        => '',
+		),
+		array(
 			// A target the advisor set has been reached. Sent once per
 			// target, from whichever path wrote the figure — see
 			// Six_Dash_Metrics::announce_target_if_reached(), which holds

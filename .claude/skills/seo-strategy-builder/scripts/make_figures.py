@@ -558,9 +558,37 @@ def grid(f):
     # A panel wider than its contents reads as a map with a blank margin.
     pm = 18
     used_w, used_h = span_lo * scale, span_la * scale
-    out = (f'<rect x="{ox - pm:.1f}" y="{oy - pm:.1f}" '
-           f'width="{used_w + 2 * pm:.1f}" height="{used_h + 2 * pm:.1f}" '
-           f'rx="10" fill="#eef1f5"/>')
+
+    # ── The ground under the points ──────────────────────────────────────
+    #
+    # Without it this is coloured abstraction: nobody can tell whether
+    # "strong in the north, gone in the south" means three blocks or thirty
+    # kilometres, which is the entire finding. The client said so directly:
+    # "The GMB keyword results should have map behind the grid."
+    #
+    # `map_image` is a data URI or URL of the SAME bounding box as the
+    # points — bounds that do not match put the dots over the wrong city,
+    # which is worse than no map at all, so the caller computes it from
+    # these points. `document-assembly.md` says where it comes from.
+    map_img = f.get("map_image")
+    clip = f'gm{abs(hash(str(f.get("keyword", "")))) % 100000}'
+    if map_img:
+        out = (f'<defs><clipPath id="{clip}"><rect x="{ox - pm:.1f}" y="{oy - pm:.1f}" '
+               f'width="{used_w + 2 * pm:.1f}" height="{used_h + 2 * pm:.1f}" rx="10"/>'
+               f'</clipPath></defs>'
+               f'<image clip-path="url(#{clip})" x="{ox - pm:.1f}" y="{oy - pm:.1f}" '
+               f'width="{used_w + 2 * pm:.1f}" height="{used_h + 2 * pm:.1f}" '
+               f'preserveAspectRatio="none" href="{esc(str(map_img))}"/>'
+               # A white scrim, so a rank sitting over a dark park or a
+               # motorway is still legible. Light enough that the streets
+               # stay readable underneath it.
+               f'<rect clip-path="url(#{clip})" x="{ox - pm:.1f}" y="{oy - pm:.1f}" '
+               f'width="{used_w + 2 * pm:.1f}" height="{used_h + 2 * pm:.1f}" '
+               f'fill="#ffffff" fill-opacity="0.28"/>')
+    else:
+        out = (f'<rect x="{ox - pm:.1f}" y="{oy - pm:.1f}" '
+               f'width="{used_w + 2 * pm:.1f}" height="{used_h + 2 * pm:.1f}" '
+               f'rx="10" fill="#eef1f5"/>')
 
     head = f.get("title") or (f'Where the profile shows for '
                               f'"{f.get("keyword", "")}"')

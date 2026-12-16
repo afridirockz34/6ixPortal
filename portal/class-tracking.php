@@ -152,6 +152,14 @@ class Six_Tracking {
 			error_log( '6ix Tracking: work log write failed for client ' . $client_id . ': ' . $err );
 			return array( 'ok' => false, 'id' => 0, 'error' => $err ?: 'The write failed.' );
 		}
+		/* Mark the client for tomorrow's digest. Set once and left alone,
+		   so the stamp is when the FIRST unsent entry landed and the email
+		   covers everything since — see send_work_log_digests() for why
+		   this is a digest and not one email per row. Only deployed work:
+		   a pending change is not something to tell a client about. */
+		if ( $status === 'deployed' && ! get_user_meta( $client_id, 'six_worklog_pending_since', true ) ) {
+			update_user_meta( $client_id, 'six_worklog_pending_since', $data['performed_at'] );
+		}
 		return array( 'ok' => true, 'id' => (int) $wpdb->insert_id, 'error' => '' );
 	}
 
@@ -672,10 +680,29 @@ class Six_Tracking {
 	public static function init() {
 		add_action( self::CRON_HOOK, array( __CLASS__, 'run_daily_sync' ) );
 		add_action( 'init', function () {
-			if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
-				wp_schedule_event( time() + 2 * HOUR_IN_SECONDS, 'daily', self::CRON_HOOK );
+			$at = self::daily_run_time();
+			$next = wp_next_scheduled( self::CRON_HOOK );
+			// Anchored at 08:00 site time rather than two hours after
+			// whenever the plugin happened to load. The customer's figures
+			// and graphs are supposed to be current when somebody opens the
+			// dashboard in the morning, and "once a day, some time" is not
+			// that. Re-anchored if an older schedule drifted off the hour.
+			if ( ! $next ) {
+				wp_schedule_event( $at, 'daily', self::CRON_HOOK );
+			} elseif ( abs( ( $next % DAY_IN_SECONDS ) - ( $at % DAY_IN_SECONDS ) ) > 15 * MINUTE_IN_SECONDS ) {
+				wp_clear_scheduled_hook( self::CRON_HOOK );
+				wp_schedule_event( $at, 'daily', self::CRON_HOOK );
 			}
 		} );
+	}
+
+	/** The next 08:00 in the site's own timezone. */
+	public static function daily_run_time() {
+		$now  = current_time( 'timestamp' );
+		$mid  = strtotime( 'today 08:00', $now );
+		if ( $mid <= $now ) $mid = strtotime( 'tomorrow 08:00', $now );
+		// current_time() is site-local; wp_schedule_event wants UTC.
+		return $mid - (int) ( get_option( 'gmt_offset', 0 ) * HOUR_IN_SECONDS );
 	}
 
 	/** Every active client, once a day. */
@@ -685,6 +712,146 @@ class Six_Tracking {
 			"SELECT DISTINCT client_id FROM {$wpdb->prefix}six_client_services WHERE status='active'"
 		);
 		foreach ( $ids as $id ) self::sync_client( (int) $id );
+		self::refresh_auto_metrics();
+		self::send_work_log_digests();
+	}
+
+	/**
+	 * Every metric an integration can measure, refreshed for every active
+	 * service, once a day.
+	 *
+	 * The advisor asked for this: "automatic metrics should get updated all
+	 * of them daily 8am, including the metrics and graphs in the services
+	 * pages." Pressing Pull Metrics does the same thing on demand; this is
+	 * so nobody has to.
+	 *
+	 * Only rows whose catalogue entry names a source. A metric the advisor
+	 * typed themselves is left exactly alone — overwriting a hand-entered
+	 * figure, or blanking it because a pull had nothing to say about it, is
+	 * the silent loss this codebase keeps shipping.
+	 */
+	public static function refresh_auto_metrics() {
+		global $wpdb;
+		if ( ! function_exists( 'six_gather_live_metrics' ) || ! class_exists( 'Six_Dash_Metrics' ) ) return 0;
+		Six_Dash_Metrics::ensure_metric_columns();
+
+		$tbl  = $wpdb->prefix . 'six_metrics';
+		$svcs = (array) $wpdb->get_results(
+			"SELECT client_id, service_slug FROM {$wpdb->prefix}six_client_services WHERE status='active'" );
+
+		$done = 0;
+		foreach ( $svcs as $svc ) {
+			$client_id = (int) $svc->client_id;
+			$slug      = (string) $svc->service_slug;
+			$got       = six_gather_live_metrics( $client_id, $slug );
+			if ( empty( $got['rows'] ) ) continue;
+
+			$wpdb->suppress_errors( true );
+			foreach ( $got['rows'] as $r ) {
+				$label = sanitize_text_field( (string) ( $r['label'] ?? '' ) );
+				$now   = sanitize_text_field( (string) ( $r['current'] ?? '' ) );
+				if ( $label === '' || $now === '' ) continue;
+				if ( ! Six_Dash_Metrics::is_auto( $r['key'] ?? $label ) ) continue;
+
+				$row = $wpdb->get_row( $wpdb->prepare(
+					"SELECT id, current_value, target_value FROM {$tbl}
+					  WHERE client_id=%d AND service_slug=%s AND label=%s",
+					$client_id, $slug, $label ), ARRAY_A );
+				// Nothing is CREATED here. A new metric appearing on a
+				// customer's dashboard overnight, with no advisor having
+				// looked at it, is the portal deciding what the client sees.
+				// Pull Metrics creates it, unpublished, for a person to tick.
+				if ( ! $row ) continue;
+				if ( (string) $row['current_value'] === $now ) continue;
+
+				$ok = $wpdb->update( $tbl, array(
+					'previous_value' => (string) $row['current_value'],
+					'current_value'  => $now,
+					'updated_at'     => current_time( 'mysql' ),
+				), array( 'id' => (int) $row['id'] ) );
+
+				if ( $ok === false ) {
+					error_log( '6ix Metrics: daily refresh failed for "' . $label . '" client '
+					           . $client_id . ': ' . ( $wpdb->last_error ?: 'update failed' ) );
+					continue;
+				}
+				$done++;
+				Six_Dash_Metrics::announce_target_if_reached(
+					$client_id, $slug, $label, $row['current_value'], $now, $row['target_value'] );
+			}
+			$wpdb->suppress_errors( false );
+		}
+		return $done;
+	}
+
+	/**
+	 * One email a day to each client who had work logged since the last one.
+	 *
+	 * NOT one per logged row. A Claude session rewriting a page set logs
+	 * thirty-six entries in a couple of minutes, and thirty-six emails is
+	 * the onboarding-abandonment flood in a different costume — which this
+	 * codebase has now shipped twice. The flag records when the first
+	 * unsent entry landed; everything since goes in one message.
+	 */
+	public static function send_work_log_digests() {
+		global $wpdb;
+		if ( ! function_exists( 'six_send_system_email' ) ) return 0;
+		$tbl = self::work_table();
+		if ( ! self::readable_work() ) return 0;
+
+		$pending = $wpdb->get_results(
+			"SELECT user_id, meta_value FROM {$wpdb->usermeta}
+			  WHERE meta_key='six_worklog_pending_since' AND meta_value<>''" );
+
+		$sent = 0;
+		foreach ( (array) $pending as $p ) {
+			$client_id = (int) $p->user_id;
+			$since     = self::datetime( $p->meta_value );
+			$user      = get_userdata( $client_id );
+			// Clear first either way: a client who has been deleted, or who
+			// has nothing deployed, should not be retried every morning.
+			delete_user_meta( $client_id, 'six_worklog_pending_since' );
+			if ( ! $user ) continue;
+
+			$rows = $wpdb->get_results( $wpdb->prepare(
+				'SELECT category, title, entity, performed_at FROM ' . $tbl . '
+				  WHERE client_id=%d AND status=%s AND performed_at >= %s
+				  ORDER BY performed_at ASC LIMIT 50',
+				$client_id, 'deployed', $since ) );
+			if ( ! $rows ) continue;
+
+			// What changed, grouped the way the dashboard groups it, because
+			// the email is a pointer to that panel and should match it.
+			$by_cat = array();
+			foreach ( $rows as $r ) {
+				$cat = trim( (string) $r->category ) ?: 'Other';
+				$by_cat[ $cat ][] = (string) $r->title;
+			}
+			$lines = array();
+			foreach ( $by_cat as $cat => $titles ) {
+				$n = count( $titles );
+				$lines[] = $cat . ' — ' . $n . ' change' . ( $n === 1 ? '' : 's' );
+				foreach ( array_slice( $titles, 0, 3 ) as $t ) $lines[] = '    ' . $t;
+				if ( $n > 3 ) $lines[] = '    and ' . ( $n - 3 ) . ' more';
+			}
+
+			six_send_system_email( 'work_logged', array(
+				'client_name'  => $user->display_name ?: $user->user_email,
+				'change_count' => (string) count( $rows ),
+				'what_changed' => implode( "\n", $lines ),
+				'since'        => date_i18n( 'j F Y', strtotime( $since ) ),
+			), array(
+				'customer_email' => $user->user_email,
+				'dashboard_url'  => home_url( '/portal/?tab=reports' ),
+			) );
+			$sent++;
+		}
+		return $sent;
+	}
+
+	protected static function readable_work() {
+		$tbl = self::work_table();
+		return ! function_exists( 'six_table_exists' ) || six_table_exists( $tbl );
 	}
 
 	/**

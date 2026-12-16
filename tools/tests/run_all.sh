@@ -30,6 +30,7 @@ run "Abandon limits + alerts"       php     tools/tests/test_abandon_and_alerts.
 run "Tracking: fit, labels, writes" php     tools/tests/test_tracking.php
 run "Overview chart data"           php     tools/tests/test_visitor_series.php
 run "Progress bars + trend arrows" php     tools/tests/test_metric_math.php
+run "CSS reaches the tab using it" php     tools/tests/test_css_reach.php
 run "MCP work log + proposals"      php     tools/tests/test_mcp_tracking_tools.php
 run "Advisor accepts a figure"      php     tools/tests/test_proposal_accept.php
 run "Deleting + clearing metrics"   php     tools/tests/test_metric_editing.php

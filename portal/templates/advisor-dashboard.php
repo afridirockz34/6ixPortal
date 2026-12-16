@@ -1613,6 +1613,47 @@ $mcc_configured = ! empty( get_option('six_gads_refresh_token') ) && ! empty( ge
         $svc_row = null;
         foreach($c_svcs as $s){ if($s->service_slug===$slug){ $svc_row=$s; break; } }
         $svc_metrics = array_filter((array)$c_metrics, function($m) use ($slug){ return $m->service_slug === $slug; });
+
+        /* ── Every metric this service COULD show, not only the saved ones ──
+           The advisor could previously see a box for each figure somebody had
+           already entered, and nothing at all for the eleven more the
+           integrations can measure. "We can measure this and nobody has
+           turned it on" was invisible, which is why keeping a dashboard
+           current was hand work.
+
+           Saved rows first, in their own order, then the catalogue entries
+           that have no row yet. A row the advisor invented is kept and
+           marked custom rather than dropped for not being in the catalogue. */
+        $svc_can = class_exists('Six_Dash_Metrics') ? Six_Dash_Metrics::measurable($slug) : array();
+        $svc_boxes = array();
+        $seen_lbl  = array();
+        foreach($svc_metrics as $met){
+            $lbl   = (string)$met->label;
+            $key   = class_exists('Six_Dash_Metrics') ? Six_Dash_Metrics::key_for($lbl) : '';
+            $meta  = ($key && isset($svc_can[$key])) ? $svc_can[$key] : null;
+            $seen_lbl[strtolower($lbl)] = true;
+            if($meta) unset($svc_can[$key]);
+            $svc_boxes[] = array(
+                'row'    => $met,
+                'label'  => $lbl,
+                'unit'   => $meta['unit'] ?? ($met->unit ?: ''),
+                'source' => $meta['source_label'] ?? 'Entered by hand',
+                'auto'   => $meta['auto'] ?? false,
+                'custom' => class_exists('Six_Dash_Metrics') ? Six_Dash_Metrics::is_custom($lbl) : true,
+                /* The column may not exist yet on a database the migration has
+                   not reached. Absent means shown, which matches the default
+                   and keeps a live dashboard live. */
+                'published' => !isset($met->published) || (int)$met->published === 1,
+            );
+        }
+        foreach($svc_can as $k => $meta){
+            if(isset($seen_lbl[strtolower($meta['label'])])) continue;
+            $svc_boxes[] = array(
+                'row'    => null, 'label' => $meta['label'], 'unit' => $meta['unit'],
+                'source' => $meta['source_label'], 'auto' => $meta['auto'],
+                'custom' => false, 'published' => false,
+            );
+        }
     ?>
     <div data-svcpane="<?php echo esc_attr($slug); ?>" <?php echo $slug===$svc_first?'':'style="display:none"'; ?>>
     <div style="background:var(--dark2);border:1px solid <?php echo $sd_item['color']; ?>22;border-radius:14px;overflow:hidden;margin-bottom:16px">
@@ -1655,9 +1696,28 @@ $mcc_configured = ! empty( get_option('six_gads_refresh_token') ) && ! empty( ge
                      which put them off the bottom of a long panel — an
                      advisor pressed Pull Metrics and saw nothing happen. */ ?>
             <div class="metric-suggest-<?php echo esc_attr($slug); ?>" style="margin-bottom:12px"></div>
-            <?php if(!empty($svc_metrics)): ?>
-            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-bottom:14px">
-                <?php foreach($svc_metrics as $met):
+            <?php if(!empty($svc_boxes)): ?>
+            <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+                <span style="font-size:11px;font-weight:700;color:var(--text1)">Metrics we can measure</span>
+                <span style="font-size:10.5px;color:var(--text3)">Tick a metric to show it on the customer's dashboard. Pull Metrics refreshes every one marked auto and moves its before value on.</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-bottom:14px">
+                <?php foreach($svc_boxes as $box):
+                    $met = $box['row'];
+                    if(!$met):
+                        /* Measurable, but no figure saved yet. Shown so the
+                           advisor can see what is available rather than
+                           having to know the catalogue by heart. */ ?>
+                <div style="background:var(--dark3);border:1px dashed var(--border);border-radius:10px;padding:12px;opacity:.72">
+                    <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:var(--text3);margin-bottom:6px"><?php echo esc_html($box['label']); ?></div>
+                    <div style="font-size:13px;color:var(--text3);margin-bottom:6px">Not pulled yet</div>
+                    <div style="font-size:10px;color:var(--text3)">
+                        <?php if($box['auto']): ?>Press Pull Metrics to read it from <?php echo esc_html($box['source']); ?>.
+                        <?php else: ?>Entered by hand — add it below.<?php endif; ?>
+                    </div>
+                </div>
+                    <?php continue; endif; ?>
+                <?php
                     /* Same direction-aware arithmetic as the customer's page.
                        This panel had its own copy of current ÷ target, so an
                        average position of 11.3 against a target of 6 showed a
@@ -1681,6 +1741,25 @@ $mcc_configured = ! empty( get_option('six_gads_refresh_token') ) && ! empty( ge
                     <?php else: ?>
                     <div style="font-size:10px;color:var(--text3);opacity:.75">No target set</div>
                     <?php endif; ?>
+                    <?php /* Where it comes from, and whether anything keeps it
+                             current. A custom row is called out in amber
+                             because it is the one that goes stale silently:
+                             it sits beside six live figures looking exactly
+                             like them and nothing refreshes it. */ ?>
+                    <div style="margin-top:8px;padding-top:7px;border-top:1px solid rgba(255,255,255,0.05);display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                        <?php if($box['custom'] || !$box['auto']): ?>
+                        <span style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--warning);background:rgba(217,164,65,.14);padding:2px 6px;border-radius:4px">Manual</span>
+                        <span style="font-size:10px;color:var(--text3)"><?php echo $box['custom'] ? 'Your own metric' : esc_html($box['source']); ?> &middot; update by hand</span>
+                        <?php else: ?>
+                        <span style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--success);background:rgba(26,157,92,.14);padding:2px 6px;border-radius:4px">Auto</span>
+                        <span style="font-size:10px;color:var(--text3)"><?php echo esc_html($box['source']); ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <label style="margin-top:7px;display:flex;align-items:center;gap:7px;cursor:pointer;font-size:10.5px;color:var(--text2)">
+                        <input type="checkbox" class="six-metric-pub" data-id="<?php echo (int)$met->id; ?>"
+                               <?php checked($box['published']); ?> style="width:14px;height:14px;accent-color:var(--success)">
+                        Show on the customer's dashboard
+                    </label>
                     <!-- Edit/Delete -->
                     <div style="position:absolute;top:8px;right:8px;display:flex;gap:4px">
                         <button class="six-btn six-btn-ghost" style="padding:2px 6px;font-size:10px;color:var(--cyan)" onclick="populateMetricForm(<?php echo $met->id; ?>,'<?php echo esc_js($met->label); ?>','<?php echo esc_js($met->current_value); ?>','<?php echo esc_js($met->previous_value); ?>','<?php echo esc_js($met->target_value); ?>','<?php echo esc_js($met->service_slug); ?>')">Edit</button>
@@ -5533,66 +5612,65 @@ document.querySelectorAll('.six-metric-auto').forEach(function(box){
     });
 });
 
-// ── AI-suggested metrics (service activation) ───────────────────────────
+// ── The publish checkbox ───────────────────────────────────────────────
+//
+// Reverted on failure. A tick that stayed ticked while the write failed is
+// an advisor believing a metric is live when the customer cannot see it.
+document.querySelectorAll('.six-metric-pub').forEach(function(cb){
+    cb.addEventListener('change',function(){
+        var self=this, on=this.checked?1:0;
+        self.disabled=true;
+        post({action:'six_set_metric_published',metric_id:self.dataset.id,published:on})
+          .then(function(r){
+            self.disabled=false;
+            if(!(r&&r.success)){ self.checked=!on; alert((r&&r.data)||'Could not save that. Nothing was changed.'); }
+          }).catch(function(){ self.disabled=false; self.checked=!on; alert('Network error. Nothing was changed.'); });
+    });
+});
+
+// ── Pull Metrics ───────────────────────────────────────────────────────
+//
+// Writes. It used to render a review list the advisor had to copy figures
+// out of, which is the hand work this replaces: every metric an integration
+// can measure is refreshed in one press, the old "now" becomes "before", and
+// targets are left alone because they come from the strategy.
 document.querySelectorAll('.six-suggest-metrics').forEach(function(btn){
-    var esc=function(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');};
-    btn.addEventListener('click',function(){
+    btn.addEventListener('click',function(ev){
+        ev.stopImmediatePropagation();
         var slug=this.dataset.slug, client=this.dataset.client, self=this;
         var box=document.querySelector('.metric-suggest-'+slug);
         self.disabled=true; self.textContent='Pulling…';
         if(box) box.innerHTML='<div style="font-size:12px;color:var(--text3);padding:4px 0">Reading the connected accounts…</div>';
-        post({action:'six_suggest_metrics',client_id:client,service_slug:slug}).then(function(r){
+        post({action:'six_pull_service_metrics',client_id:client,service_slug:slug}).then(function(r){
             self.disabled=false; self.textContent='Pull Metrics';
-            if(!(r&&r.success&&r.data&&r.data.metrics&&r.data.metrics.length)){ if(box) box.innerHTML='<div style="font-size:12px;color:var(--danger)">'+((r&&r.data&&(r.data.message||r.data))||'Nothing came back from the connected accounts.')+'</div>'; return; }
-            // Every row names the account it was read from. Nothing is filled
-            // in from a typical figure: a number here was measured, or it is
-            // absent and the panel says which account could not be reached.
-            var srcList=(r.data.sources||[]).join(' · ');
-            var html='<div style="border:1px solid var(--border);border-radius:10px;overflow:hidden">'
-                +'<div style="padding:8px 12px;background:var(--dark3);font-size:11px;color:var(--text3)">Read just now from '+esc(srcList||'the connected accounts')+' — check and add</div>'
-                // Column headings, because every row's "current" covers a
-                // different window: Search Console reports 28 days and lags
-                // two, GA4 reports 30, a live page check is one moment. The
-                // period is printed under each figure rather than left for
-                // the advisor to remember.
-                +'<div style="display:grid;grid-template-columns:auto 2fr 1fr 1fr 1fr auto;gap:6px;padding:6px 12px;border-top:1px solid var(--border);font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text3)">'
-                +'<span></span><span>Metric</span><span>Before</span><span>Now</span><span>Target</span><span></span></div>';
-            r.data.metrics.forEach(function(m){
-                var tip='Source: '+(m.source||'connected account')+'.'
-                      +(m.period?'\nPeriod: '+m.period:'')
-                      +(m.lower_better?'\nLower is better for this metric.':'')
-                      +(m.note?'\n\nWhy this metric: '+m.note:'');
-                var per = m.period ? '<div style="font-size:9.5px;color:var(--text3);margin-top:2px">'+esc(m.period)+'</div>' : '';
-                var pper= m.previous_period ? '<div style="font-size:9.5px;color:var(--text3);margin-top:2px">'+esc(m.previous_period)+'</div>' : '';
-                html+='<div class="sugg-row" style="display:grid;grid-template-columns:auto 2fr 1fr 1fr 1fr auto;gap:6px;align-items:start;padding:8px 12px;border-top:1px solid var(--border)">'
-                    +'<span title="'+esc(tip)+'" style="cursor:help;color:var(--cyan);font-size:14px;display:inline-flex;align-items:center;padding-top:6px" aria-label="Where this number comes from">ⓘ</span>'
-                    +'<div><input class="six-input sm-label" value="'+esc(m.label)+'" title="'+esc(tip)+'" style="font-size:12px;padding:6px 8px;width:100%">'
-                    +'<div style="font-size:9.5px;color:var(--text3);margin-top:2px">'+esc(m.source||'')+(m.lower_better?' · lower is better':'')+'</div></div>'
-                    +'<div><input class="six-input sm-prev" value="'+esc(m.previous)+'" placeholder="—" title="'+esc(tip)+'" style="font-size:12px;padding:6px 8px;width:100%">'+pper+'</div>'
-                    +'<div><input class="six-input sm-cur" value="'+esc(m.current)+'" title="'+esc(tip)+'" style="font-size:12px;padding:6px 8px;width:100%">'+per+'</div>'
-                    +'<div><input class="six-input sm-tgt" value="'+esc(m.target)+'" placeholder="set one" title="Set this from the strategy, not from a guess." style="font-size:12px;padding:6px 8px;width:100%">'
-                    +'<div style="font-size:9.5px;color:var(--text3);margin-top:2px">from the strategy</div></div>'
-                    +'<button class="six-btn six-btn-primary six-btn-sm sm-add" style="font-size:11px;margin-top:1px">Add</button>'
-                    +'</div>';
-            });
-            html+='<div style="padding:8px 12px;border-top:1px solid var(--border)"><button class="six-btn six-btn-ghost six-btn-sm sm-add-all" style="font-size:11px;color:var(--success)">Add all</button></div></div>';
-            box.innerHTML=html;
-            function addRow(row, cb){
-                var label=(row.querySelector('.sm-label').value||'').trim(); if(!label){ cb&&cb(); return; }
-                post({action:'six_add_metric',client_id:client,service_slug:slug,label:label,
-                    previous_value:row.querySelector('.sm-prev').value,current_value:row.querySelector('.sm-cur').value,target_value:row.querySelector('.sm-tgt').value})
-                .then(function(d){ if(d&&d.success){ row.style.opacity='.5'; var b=row.querySelector('.sm-add'); if(b){b.textContent='Added';b.disabled=true;} } cb&&cb(); })
-                .catch(function(){ cb&&cb(); });
+            if(!(r&&r.success)){
+                if(box) box.innerHTML='<div style="font-size:12px;color:var(--danger)">'+((r&&r.data)||'Nothing came back from the connected accounts.')+'</div>';
+                return;
             }
-            box.querySelectorAll('.sm-add').forEach(function(b){ b.addEventListener('click',function(){ addRow(b.closest('.sugg-row')); }); });
-            var allBtn=box.querySelector('.sm-add-all');
-            if(allBtn) allBtn.addEventListener('click',function(){ allBtn.disabled=true; allBtn.textContent='Adding…';
-                var rows=Array.prototype.slice.call(box.querySelectorAll('.sugg-row')), i=0;
-                (function next(){ if(i>=rows.length){ setTimeout(function(){location.reload();},700); return; } addRow(rows[i++], next); })();
-            });
-        }).catch(function(){ self.disabled=false; self.textContent='Pull Metrics'; if(box) box.innerHTML='<div style="font-size:12px;color:var(--danger)">Could not reach the connected accounts. Nothing was changed — try again.</div>'; });
+            var d=r.data||{}, esc=function(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');};
+            var bits=[];
+            if((d.updated||[]).length) bits.push('<div style="font-size:12px;color:var(--success)">Updated: '+d.updated.map(esc).join(', ')+'</div>');
+            if((d.created||[]).length) bits.push('<div style="font-size:12px;color:var(--cyan)">New, not yet shown to the customer: '+d.created.map(esc).join(', ')+'</div>');
+            // Named, never swallowed. A figure that did not reach the table is
+            // not a figure the advisor should believe is current.
+            var fk=Object.keys(d.failed||{});
+            if(fk.length) bits.push('<div style="font-size:12px;color:var(--danger)">Could not write: '+fk.map(function(k){return esc(k)+' ('+esc(d.failed[k])+')';}).join('; ')+'</div>');
+            if((d.sources||[]).length) bits.push('<div style="font-size:10.5px;color:var(--text3);margin-top:4px">'+d.sources.map(esc).join(' · ')+'</div>');
+            if(box) box.innerHTML=bits.join('')||'<div style="font-size:12px;color:var(--text3)">Nothing changed.</div>';
+            if((d.updated||[]).length||(d.created||[]).length) setTimeout(function(){location.reload();},1600);
+        }).catch(function(){
+            self.disabled=false; self.textContent='Pull Metrics';
+            if(box) box.innerHTML='<div style="font-size:12px;color:var(--danger)">Could not reach the connected accounts. Nothing was changed — try again.</div>';
+        });
     });
 });
+
+// The review-list version of Pull Metrics was here. It rendered the
+// pulled figures as a table the advisor copied into the metric rows by
+// hand, which is the work the handler above now does in one press:
+// every auto metric written, the old "now" moved into "before",
+// targets untouched. Two listeners on one button is a bug waiting to
+// happen, so it is gone rather than disabled.
 
 // ── Accept or dismiss a figure a Claude session proposed ───────────────
 //

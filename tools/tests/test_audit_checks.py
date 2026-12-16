@@ -105,7 +105,7 @@ def base_audit(**over):
                            "Nothing in it is a projection. Where we couldn't measure "
                            "something, we've said so instead of estimating it."]},
         "health": {"score": 48},
-        "summary": ["Northside Plumbing ranks for 87 search terms in Canada, and four "
+        "summary": ["Northside Plumbing ranks for 87 keywords in Canada, and four "
                     "of them sit in the top three. We'll go after the emergency "
                     "callout searches first, because that's the work you told us is "
                     "most profitable."],
@@ -326,6 +326,160 @@ for score in (0, 12, 29, 30, 44, 49, 50, 58, 70, 74, 75, 83, 92, 97, 100):
           grade[0] in want,
           f"{grade} does not belong to the {role} band — a green meter beside "
           f"an F, or an amber one beside a B, is a report arguing with itself")
+
+
+# ── Rule 0: the sentence the client could not read ───────────────────────
+#
+# "Google search sent donkeytees.ca 201 visits in the last 30 days, and
+#  those visits produced 31 of the 71 conversions Donkey Tees' analytics
+#  recorded over the same period."
+#
+#     — "You can't even understand this line."
+#
+# Four separate faults, one detector each. Validated against the rewrite
+# the client approved, which has to pass.
+print()
+print("── Rule 0: one sentence, one fact ───────────────────────────────────")
+
+bad_voice = base_audit(summary=[
+    "Google search sent donkeytees.ca 201 visits in the last 30 days, and those "
+    "visits produced 31 of the 71 conversions Donkey Tees' analytics recorded "
+    "over the same period.",
+    "That ratio is the opportunity in one line: organic search is under one "
+    "percent of the sessions and close to half of what the site converts.",
+])
+out = run_checker(bad_voice)
+check("a sentence carrying more than one fact is flagged",
+      flagged(out, "carry more than one fact"), out)
+check("a paragraph of figures with no restatement is flagged",
+      flagged(out, "never say what they mean"), out)
+check("a machine as the subject is flagged",
+      flagged(out, "machine is the subject"), out)
+check("a possessive chain is flagged",
+      flagged(out, "possessive chain"), out)
+check("admiring the framing is flagged",
+      flagged(out, "admiring their own framing"), out)
+
+good_voice = base_audit(summary=[
+    "About 200 people a month come to northsideplumbing.ca from Google search.",
+    "Those visits led to 31 of the 71 conversions the website recorded last month.",
+    "In other words, search brings a small share of the visitors and close to "
+    "half of the jobs.",
+])
+out = run_checker(good_voice)
+for needle in ("carry more than one fact", "never say what they mean",
+               "machine is the subject", "possessive chain",
+               "admiring their own framing"):
+    check(f"the approved rewrite is not flagged for: {needle}",
+          not flagged(out, needle),
+          "a gate that fails the approved voice is the bug, not the document\n" + out)
+
+# A range is one fact about a range. This failed a correctly written check
+# block before the counter learned about ranges.
+rng = base_audit()
+rng["checks"][0]["items"][0]["says"] = (
+    "You have a title tag, but at 28 characters it is shorter than the 50 to 60 "
+    "that Google will show in full.")
+out = run_checker(rng)
+check('"50 to 60" is one fact, not two', not flagged(out, "carry more than one fact"), out)
+
+# A date and a period are what make a figure a fact, and this file has a
+# separate rule demanding them. Counting them as facts penalised the rule.
+per = base_audit(summary=[
+    "Search Console recorded 31,400 impressions over the 28 days to 4 November.",
+    "Clicks were 412 in the same period.",
+])
+out = run_checker(per)
+check("a date and a period are not extra facts",
+      not flagged(out, "never say what they mean"), out)
+
+# "out of 100" is a denominator, not a figure printed eight times.
+out = run_checker(base_audit())
+check("a scorecard's denominators are not read as repeated figures",
+      not flagged(out, "printed more than twice"), out)
+
+# The example has to demonstrate the restatement, not merely avoid the
+# faults — the model copies this file. Any of Rule 0's connectives counts;
+# pinning the assertion to one literal phrase made a correct rewrite fail.
+SAYS_WHAT_IT_MEANS = ("in other words", "which means", "that means", "so ",
+                      "in short", "the point is", "in practice")
+check("the worked example reads in the new voice",
+      any(c in " ".join(example["summary"]).lower() for c in SAYS_WHAT_IT_MEANS),
+      "the example outranks the rule — the model copies this, not the prose")
+
+# ── One fact, one home ──────────────────────────────────────────────────
+#
+# Rule 0 governs a sentence. It cannot see the same finding told in three
+# blocks, which is what the client meant by "a lot of repetitive
+# information". These are the four pairs that produced it.
+print()
+print("-- The same thing said in more than one block --")
+
+dup = base_audit(
+    scorecard=[{"category": "Technical / on-page", "score": 35, "weight": 20,
+                "status": "critical",
+                "verdict": "Page speed and missing meta descriptions on 23 of 41 pages."}],
+    sections=[{"category": "Technical and on-page", "severity": "High",
+               "finding": "23 of 41 indexed pages have no meta description.",
+               "why": "Google writes its own snippet when there is nothing to use.",
+               "teaser": "Rewriting the page titles and meta descriptions is part of "
+                         "the technical work."}])
+out = run_checker(dup)
+check("a weakness section that is already a scorecard row is flagged",
+      flagged(out, "is both a scorecard row and a section of its own"), out)
+check("  and the teaser is named as the recommendation said twice",
+      flagged(out, "is already a recommendation row"), out)
+
+# "Technical and on-page" vs "Technical / on-page" vs "On-page" is one
+# subject written three ways. Matching them exactly would have caught none.
+dup2 = base_audit(scorecard=[], sections=[
+    {"category": "On page", "severity": "High", "finding": "Titles are short."}])
+out = run_checker(dup2)
+check("the same subject spelled differently still matches its check group",
+      flagged(out, "is told twice"), out)
+
+# A tile and the prose beside it sharing a number. Rule 0 ignores small
+# numbers on purpose; a tile is nothing but a measurement, so here they count.
+tiles = base_audit(
+    summary=["Northside Plumbing ranks for 87 keywords in Canada.",
+             "Four of those sit in the top three results.",
+             "On a phone the first thing a visitor sees takes 3.2 seconds to appear.",
+             "So the site does rank, just not for the searches that bring the jobs."],
+    headlines=[{"value": "4", "label": "Keywords in the top three"},
+               {"value": "3.2s", "label": "Before a mobile visitor sees anything"}])
+out = run_checker(tiles)
+check("a tile repeating a figure from the summary prose is flagged",
+      flagged(out, "repeats a figure the executive summary already states"), out)
+check("  a spelled-out number matches its digit",
+      '"4 \u2014 Keywords in the top three"' in out, out)
+check("  and a unit does not hide the match",
+      "3.2 \u2014 Before a mobile visitor sees" in out,
+      'the tile writes "3.2s" where the prose writes "3.2 seconds"\n' + out)
+
+# The fixed worked example is the other half of the three-document rule.
+out = run_checker(example)
+check("the worked example has no restated findings left in it",
+      not flagged(out, "said in more than one block"), out)
+check("  and `sections` is gone from it entirely",
+      "sections" not in example,
+      "a weakness section is a scorecard row told again; the default is none")
+check("  while the finding it carried became checks",
+      any(g.get("group") == "Search visibility" for g in example["checks"]),
+      "two keywords, each with volume, position and the rival's position")
+
+# A report whose tiles carry figures the prose does not is not flagged.
+clean = base_audit(
+    summary=["None of the keywords you rank best for is an emergency-callout "
+             "keyword, which means the most profitable work goes elsewhere."],
+    headlines=[{"value": "87", "label": "Keywords you come up for"}])
+out = run_checker(clean)
+check("a tile carrying a figure the prose does not is left alone",
+      not flagged(out, "repeats a figure"), out)
+
+# And the wording the client asked for by name.
+out = run_checker(base_audit(summary=["You rank for 87 search terms in Canada."]))
+check('"search terms" is flagged where the client asked for "keywords"',
+      flagged(out, "wording the client asked us to stop using"), out)
 
 print()
 print(f"{passed} passed, {failed} failed")

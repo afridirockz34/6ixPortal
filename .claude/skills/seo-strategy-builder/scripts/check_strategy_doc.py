@@ -988,6 +988,223 @@ def sentences(text: str) -> list:
     return [p.strip() for p in parts if p.strip()]
 
 
+# ── Rule 0: one sentence, one fact, then say what it means ────────────────
+#
+# The rule the client asked for, pointing at a line from a finished audit:
+#
+#     "Google search sent donkeytees.ca 201 visits in the last 30 days, and
+#      those visits produced 31 of the 71 conversions Donkey Tees' analytics
+#      recorded over the same period."
+#
+#     — "You can't even understand this line."
+#
+# Nothing in it is false. Four separate things make it unreadable, and each
+# has its own detector below. The approved rewrite is in plain-language.md,
+# Rule 0; it is three sentences and an "In other words".
+
+# A figure: 201, 9,641, 4.8, 28%, $7,400. Not a year, not a position in a
+# list, not a bare one-digit count — those are not what overloads a sentence.
+FIGURE = re.compile(r"(?<![\w.])(?:\$\s?)?\d{1,3}(?:,\d{3})+|(?<![\w.])\d{2,}(?:\.\d+)?%?")
+
+# What joins two independent facts into one sentence.
+# NARROWED, because the first version failed the benchmark.
+#
+# It flagged this, which is correct writing:
+#   "DUI Lawyer Toronto" receives approximately 2,300 monthly searches,
+#   while "Domestic Assault Lawyer Toronto" and "Sexual Assault Lawyer
+#   Toronto" receive 1,000 and 800 respectively.
+#
+# That is ONE kind of fact about three keywords — a parallel list. The
+# reader holds one idea, not three, and "while"/"whereas" introduce a
+# comparison of like with like, which is how volume and competitor figures
+# are supposed to be written.
+#
+# The failure the client pointed at has a different shape: 201 visits, then
+# what those visits PRODUCED, then a second conversion total. Different
+# measures chained by consequence, each a new thing to hold.
+#
+# So this matches the chain and not the comparison.
+FACT_JOIN = re.compile(
+    r",?\s+(?:and|but)\s+(?:those|these|that|this|it|they|none of|some of|all of)\b"
+    r"|,\s+(?:which|who)\s+(?:produced|generated|led|drove|brought|turned|resulted)\b"
+    r"|\s+—\s+\d", re.IGNORECASE)
+
+# "In other words", and its honest synonyms. A paragraph of figures needs one.
+RESTATEMENT = re.compile(
+    r"\b(?:in other words|put another way|in short|which means|that means|"
+    r"the point is|so[, ]|in practice|simply put|to put (?:it|that) plainly)\b",
+    re.IGNORECASE)
+
+# A machine doing something to a domain. "Google search sent donkeytees.ca
+# 201 visits." The people are the subject: "201 people came from Google."
+MACHINE_SUBJECT = re.compile(
+    r"\b(?:google(?:\s+search)?|search|the search engine|ahrefs|search console|ga4|analytics)\b"
+    r"\s+(?:sent|brought|drove|delivered|pushed|produced|gave|served)\s+"
+    r"(?:\w+\.(?:ca|com|co|net|org|io)\b|(?:the|your|their)\s+(?:site|website|page))",
+    re.IGNORECASE)
+
+# A possessive chain standing in for a clause: "the 71 conversions Donkey
+# Tees' analytics recorded over the same period".
+POSSESSIVE_CHAIN = re.compile(
+    r"\b\w+(?:'s|s')\s+(?:analytics|data|figures|numbers|dashboard|account|"
+    r"profile|records?|reporting)\s+(?:recorded|showed|reported|measured|logged|captured)\b",
+    re.IGNORECASE)
+
+# The writer admiring their own framing instead of saying the thing.
+SELF_ADMIRING = [
+    (r"\b(?:that|this|the)\s+\w+\s+is\s+the\s+(?:whole\s+)?(?:argument|opportunity|story|point|finding)\b"
+     r"(?:\s+(?:for|in|of)\s+\w+)?",
+     "say the thing, not that you have said it well"),
+    (r"\bin one line\b|\bin a single (?:line|number|sentence)\b",
+     "announcing the brevity costs the brevity"),
+    (r"\bthe shape of (?:that|this|it) is\b|\bis \w+ and \w+ at the same time\b",
+     "a literary construction where a plain one was available"),
+    (r"\b(?:still\s+)?open ground\b|\bgreen ?field\b|\blow-hanging\b",
+     "metaphor. Say what is actually true of the pages"),
+    (r"\bwhich is (?:exactly )?what makes (?:it|this|that)\b",
+     "the writer explaining their own point back to the reader"),
+]
+
+ONE_FACT_LIMIT = 0          # per 1,000 words — none of these survive
+RESTATEMENT_MIN_FIGS = 3    # a paragraph with this many figures needs one
+
+
+def find_overloaded_sentences(text: str):
+    """Sentences carrying two or more independent facts.
+
+    Two figures alone is not the fault — "31 of 71" is one fact. The fault is
+    two figures with a joining clause between them, which is a second
+    independent statement wearing a comma.
+    """
+    out = []
+    for s in (_flat(x) for x in sentences(text)):
+        if s.lstrip().startswith(("|", ">", "#", "-", "*")):
+            continue                      # tables, quotes, headings, lists
+        figs = _figures(s)
+        if len(figs) < 2:
+            continue
+        joins = FACT_JOIN.findall(s)
+        if not joins:
+            continue
+        # A join BETWEEN two figures, not before the first or after the last.
+        first, last = s.find(figs[0]), s.rfind(figs[-1])
+        if any(first < m.start() < last for m in FACT_JOIN.finditer(s)):
+            out.append((s[:160], len(figs)))
+    return out
+
+
+def _flat(s: str) -> str:
+    """One line, single-spaced.
+
+    Rule 0 is matched on flattened text because these documents are hard-
+    wrapped: "In\nother words" is a restatement the reader sees and a regex
+    with \b in it does not, and the first version of this check failed a
+    paragraph for lacking the phrase it opens with.
+    """
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _figures(s: str):
+    """Figures in a sentence, with ranges collapsed to one.
+
+    "between 50 and 60 characters" is ONE fact about a range, not two facts
+    about two numbers, and counting it as two failed a correctly written
+    check. Same for "9 to 12" and "50-60".
+    """
+    # A RANGE IS ONE FACT. "between 50 and 60 characters" is one statement
+    # about a range, and counting it as two failed a correctly written check.
+    s = _flat(s)
+    # AN INVENTORY IS ONE FACT. "10 service pages, 5 city hub pages, 11
+    # further city pages, 12 neighbourhood pages, 3 guides and 38 articles"
+    # is a list of what gets built — one idea, counted out. The reader is
+    # not asked to hold six separate things, any more than they are by the
+    # benchmark's three keyword volumes. Collapse a run of three or more
+    # "<count> <thing>" items into one.
+    s = re.sub(r"(?:(?<![\w.])\d[\d,]*\s+[a-z][a-z-]*(?:\s+[a-z][a-z-]*){0,3}"
+               r"(?:,\s*|,?\s+and\s+)){2,}(?<![\w.])\d[\d,]*\s+[a-z][a-z-]*"
+               r"(?:\s+[a-z][a-z-]*){0,3}", " <inventory> ", s)
+    s = re.sub(r"(?<![\w.])\d[\d,]*(?:\.\d+)?\s*(?:to|and|\u2013|\u2014|-)\s*"
+               r"\d[\d,]*(?:\.\d+)?", " <range> ", s)
+
+    # A DATE AND A PERIOD ARE NOT FACTS BEING ASSERTED. They are what makes
+    # a figure a fact — "31,400 impressions over the 28 days to 4 November"
+    # is ONE measurement, properly periodised, and this file has a separate
+    # rule demanding that period. Counting it as two more facts penalised
+    # exactly what the other rule requires, and the suite caught it.
+    s = re.sub(r"\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
+               r"(?:\s+\d{4})?", " <date> ", s, flags=re.IGNORECASE)
+    s = re.sub(r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4}\b",
+               " <date> ", s, flags=re.IGNORECASE)
+    s = re.sub(r"\b\d[\d,]*\s*(?:day|week|month|year|quarter|hour|minute|second)s?\b",
+               " <period> ", s, flags=re.IGNORECASE)
+    s = re.sub(r"\b(?:19|20)\d{2}\b", " <year> ", s)
+    return FIGURE.findall(s)
+
+
+def find_unexplained_figures(text: str):
+    """Paragraphs of figures with no sentence saying what they mean.
+
+    Three numbers and no restatement is a paragraph the reader has to do the
+    work in. That is what "very technical" meant.
+    """
+    out = []
+    for para in [p.strip() for p in re.split(r"\n{2,}", text) if p.strip()]:
+        if para.lstrip().startswith(("|", ">", "#", "-", "*")):
+            continue
+        if len(para.split()) < 25:
+            continue
+        figs = _figures(para)
+        if len(figs) < RESTATEMENT_MIN_FIGS:
+            continue
+        if RESTATEMENT.search(_flat(para)):
+            continue
+        out.append((para[:160], len(figs)))
+    return out
+
+
+def find_machine_subjects(text: str):
+    return [m.group(0) for m in MACHINE_SUBJECT.finditer(text)]
+
+
+def find_possessive_chains(text: str):
+    return [m.group(0) for m in POSSESSIVE_CHAIN.finditer(text)]
+
+
+def find_self_admiring(text: str):
+    out = []
+    for pattern, why in SELF_ADMIRING:
+        for m in re.finditer(pattern, text, re.IGNORECASE):
+            out.append((re.sub(r"\s+", " ", m.group(0))[:90], why))
+    return out
+
+
+def find_repeated_figures(text: str, limit: int = 2):
+    """A distinctive figure printed more than twice in one document.
+
+    201 visits appeared in the summary prose, in a stat tile and in a
+    scorecard verdict — three times on two pages. A figure belongs to one
+    place; the prose beside a tile says what it MEANS, not what it is.
+
+    Only figures distinctive enough that a repeat is a repeat: four or more
+    characters, so "45" and "12" do not trip it.
+    """
+    # DENOMINATORS ARE NOT REPEATED FACTS. "out of 100" appears once per
+    # scorecard row and once per gauge, and flagging the eight of them as a
+    # figure printed eight times is the check firing on the report doing
+    # exactly what it should.
+    text = re.sub(r"\b(?:out of|of)\s+\d[\d,]*", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"/\s*\d[\d,]*", " ", text)
+
+    counts = {}
+    for m in FIGURE.finditer(text):
+        v = m.group(0).lstrip("$ ")
+        if len(v.replace(",", "").rstrip("%")) < 3:
+            continue
+        counts[v] = counts.get(v, 0) + 1
+    return sorted(((v, n) for v, n in counts.items() if n > limit),
+                  key=lambda x: -x[1])
+
+
 def _line_of(text: str, index: int) -> int:
     return text.count("\n", 0, index) + 1
 
@@ -1227,6 +1444,178 @@ def month_rows(text: str):
                     r"(?:1[0-2]|[1-9])\s*[–-]?\s*(?:1[0-2]|[1-9])?", cells[i]) for i in idx):
                 out.append("| " + " | ".join(cells) + " |")
     return out
+
+
+# ── A ranking nobody measured ─────────────────────────────────────────────
+#
+# THE WORST THING THIS DOCUMENT HAS EVER DONE. A strategy went out with a
+# keyword table carrying a "Today" column, and beside "seo company
+# mississauga" it said **1**. The client does not rank for that term at all.
+#
+# Everything before this was voice. This is the document asserting a
+# measurement that is false, in the one column a client checks first, and
+# it puts every other number in the document in doubt — including the ones
+# that are right. A plan built on a position that is already 1 also plans
+# the wrong work: there is nothing to gain on a term you have won.
+#
+# A per-keyword position is genuinely useful, so the rule is not "never
+# print one". It is that every value has to come from a pull, and the
+# column has to say which pull and when — Search Console for measured
+# positions, Ahrefs for estimated ones. A keyword the source did not return
+# is NOT RANKING. It is never a blank, and it is never a number.
+
+POSITION_HEADER = re.compile(
+    r"^(?:today|now|current(?: position| rank(?:ing)?)?|position|rank(?:ing)?|"
+    r"where (?:we|you) (?:are|rank)|present position)$")
+
+# A header that carries its own provenance: "Position (Search Console, 10 Nov)".
+POSITION_SOURCED = re.compile(
+    r"(search console|google search console|gsc|ahrefs|rank tracker|brightlocal|"
+    r"measured|estimated)", re.IGNORECASE)
+
+# What an unranked row is allowed to say.
+NOT_RANKING = re.compile(
+    r"^(?:—|-|–|n/?a|none|not ranking|no(?:t)? in the top \d+|unranked|"
+    r"does not appear|not found|>?\s*100|100\+)$", re.IGNORECASE)
+
+
+def find_unsourced_positions(text: str):
+    """
+    Keyword tables that print a current position without saying where it
+    came from, or that give every keyword a position.
+
+    Returns [(header, why)].
+    """
+    out = []
+    for header, rows in _tables(text):
+        # Only a per-keyword table. A baseline/objectives table has one row
+        # per metric and is allowed its Today column — that figure is an
+        # aggregate with its own source line in the prose.
+        if not any(re.search(r"keyword|search term|phrase|term", h) for h in header):
+            continue
+        for i, h in enumerate(header):
+            bare = re.sub(r"\s*\(.*?\)\s*", "", h).strip()
+            if not POSITION_HEADER.fullmatch(bare):
+                continue
+
+            vals = [c[i].strip() for c in rows if i < len(c) and c[i].strip()]
+            if not vals:
+                continue
+
+            if not POSITION_SOURCED.search(h):
+                out.append(("| " + " | ".join(header) + " |",
+                            f'the "{h}" column does not say where the position came '
+                            "from. Put the source and the date in the header — "
+                            '"Position (Search Console, 10 Nov)" — or take the column out'))
+
+            numeric = [v for v in vals if re.fullmatch(r"\d+(?:\.\d+)?", v)]
+            unranked = [v for v in vals if NOT_RANKING.fullmatch(v)]
+            if numeric and not unranked:
+                out.append(("| " + " | ".join(header) + " |",
+                            f'every one of the {len(vals)} keywords has a position and '
+                            "none reads Not ranking. A client being sold a strategy does "
+                            "not already rank for all of their target keywords — this is "
+                            "what a fabricated column looks like"))
+            top = [v for v in numeric if float(v) <= 3]
+            if len(top) > max(1, len(numeric) // 4):
+                out.append(("| " + " | ".join(header) + " |",
+                            f"{len(top)} of {len(numeric)} keywords are in the top three "
+                            "already. Check each one against the pull: a term that is "
+                            "already won is also a term with nothing left to gain, so if "
+                            "this is right the plan is aimed at the wrong keywords"))
+    return out
+
+
+# ── A money figure in the objectives ──────────────────────────────────────
+#
+# The objectives section is where a client decides whether a year was worth
+# thirty thousand dollars, and a count of keywords does not answer that. So
+# the section is allowed ONE dollar figure: what the clicks it targets would
+# cost to buy through Google Ads.
+#
+# That is a market price, not a projection about their business, which is
+# the only reason it survives the no-ROI rule at all. The rule it must not
+# cross is one word wide — "would cost" is a price, "is worth" and "would
+# earn" and "would bring in" are returns, and we do not promise those.
+#
+# A fabricated money figure is worse than the fabricated ranking this file
+# already refuses: it is the number a client takes to their accountant.
+# scripts/traffic_value.py prints it from Ahrefs' own org_cost, and these
+# checks refuse a claim that does not carry the words making it checkable.
+
+MONEY = re.compile(r"(?<![\w.])\$\s?\d[\d,]*(?:\.\d+)?(?:\s?[kKmM]\b)?")
+
+# A price. One of these has to be within reach of the figure.
+COST_FRAME = re.compile(
+    r"\b(?:would cost|costs?|cost of buying|to buy|buying (?:that|this|the same)|"
+    r"through google ads|in google ads|cost per click|advertised cost)\b",
+    re.IGNORECASE)
+
+# A return. None of these may be.
+RETURN_CLAIM = [
+    (r"\b(?:is|are|would be) worth\b", 'a value claim about their business, not a price'),
+    (r"\bwould (?:earn|generate|return|bring in|make|deliver)\b", "a revenue projection"),
+    (r"\b(?:revenue|turnover|profit|roi|return on (?:ad )?(?:spend|investment))\b",
+     "we do not project returns — house-standards.md section 12"),
+    (r"\b(?:worth|value) of (?:that|this|the) (?:traffic|visitors?|leads?)\b",
+     "what traffic is worth to them is their figure, not ours"),
+    (r"\b\d+\s*(?:new )?(?:leads?|customers?|calls?|enquir|inquir|sales?)\b",
+     "a lead or sale count is a projection about their business"),
+]
+
+MONEY_NEAR = 240   # characters either side — roughly the sentence and its neighbours
+
+
+def find_money_problems(text: str):
+    """
+    Returns (problems, had_money). A document with no dollar figure is fine;
+    this only governs one that has them.
+    """
+    # A FIGURE INSIDE BACKTICKS IS A QUOTATION, NOT A CLAIM. The house
+    # benchmark discusses rounding with `approximately $23,600/month` and
+    # `$23,655` as worked examples, and the first version of this check read
+    # both as the document promising somebody $23,655. Blanked rather than
+    # removed, so every offset below still lines up with the real text.
+    text = re.sub(r"```.*?```", lambda m: " " * len(m.group(0)), text, flags=re.S)
+    # A span may WRAP — `approximately 4,500\norganic visits` is one span in
+    # a hard-wrapped file. Excluding the newline left those unmatched, which
+    # then mispaired every backtick after them. Bounded at 200 characters so
+    # a stray backtick cannot swallow the document.
+    text = re.sub(r"`[^`]{0,200}`", lambda m: " " * len(m.group(0)), text, flags=re.S)
+
+    out = []
+    hits = list(MONEY.finditer(text))
+    if not hits:
+        return out, False
+
+    for m in hits:
+        lo = max(0, m.start() - MONEY_NEAR)
+        hi = min(len(text), m.end() + MONEY_NEAR)
+        near = re.sub(r"\s+", " ", text[lo:hi])
+
+        if not COST_FRAME.search(near):
+            out.append((m.group(0),
+                        "no sentence near it says this is what the traffic would COST "
+                        "to buy. An unframed dollar figure in a strategy reads as a "
+                        "promise of money coming in"))
+
+        for pattern, why in RETURN_CLAIM:
+            rm = re.search(pattern, near, re.IGNORECASE)
+            if rm:
+                out.append((m.group(0) + "  — near \"" + rm.group(0) + "\"", why))
+
+        if not re.search(r"\b(?:approximately|about|around|roughly|estimated|an estimate)\b",
+                         near, re.IGNORECASE):
+            out.append((m.group(0),
+                        "not marked as an estimate. It is a modelled auction price, "
+                        "and it is rounded — say approximately"))
+
+    # Once, in the objectives. Not in the summary as well.
+    if len(hits) > 3:
+        out.append((f"{len(hits)} dollar figures",
+                    "the cost comparison is stated once, in the objectives. Repeating "
+                    "it in the summary turns a fact into a pitch"))
+    return out, True
 
 
 def find_month_plan_problems(text: str):
@@ -1614,6 +2003,24 @@ def find_speed_as_saving(text: str) -> list:
     return hits
 
 
+# The client's words: "instead of using 'search term' use keywords". It is
+# the word he uses, and the word Ahrefs, Search Console and every other
+# screen he looks at uses. "Search term" is a Google Ads label meaning
+# something slightly different, so a document mixing the two makes the
+# reader wonder which is meant.
+SEARCH_TERM = re.compile(r"\bsearch terms?\b", re.IGNORECASE)
+
+
+def find_search_term(text: str) -> list:
+    """Every place the document says "search term" where it means keyword."""
+    out = []
+    for n, line in enumerate(text.splitlines(), 1):
+        m = SEARCH_TERM.search(line)
+        if m:
+            out.append((n, line.strip()[:110]))
+    return out
+
+
 def find_missing_sections(text: str) -> list:
     """Which of the required client-facing sections have no heading."""
     headings = " \n ".join(HEADING_LINE_PATTERN.findall(text)).lower()
@@ -1980,6 +2387,115 @@ def main():
         elif wills:
             print(f"\n[REVIEW] {len(wills)} sentence(s) put future work in the present tense")
 
+        # ── A ranking nobody measured ────────────────────────────────────
+        # Hard fail, and the only voice check in this file that is. Every
+        # other rule here is about how a true thing is said; this one is
+        # about a false thing being said at all.
+        pos = find_unsourced_positions(text)
+        if pos:
+            print(f"\n[FAIL] {len(pos)} keyword table(s) print a position nobody measured:")
+            seen = set()
+            for hdr, why in pos:
+                if hdr not in seen:
+                    print(f"       {hdr}")
+                    seen.add(hdr)
+                print(f"         → {why}")
+            print("       A strategy went out saying the client ranked 1 for a term they do")
+            print("       not rank for at all. Every value in a position column comes from a")
+            print("       pull, the header names the pull and the date, and a keyword the")
+            print("       pull did not return reads \"Not ranking\" — never a blank, never a")
+            print("       number. get_search_console_queries is measured; Ahrefs is an")
+            print("       estimate and says so.")
+            failures += 1
+        else:
+            print("\n[OK] No position is claimed without a source behind it")
+
+        # ── The one dollar figure the objectives are allowed ─────────────
+        money_bad, had_money = find_money_problems(text)
+        if money_bad:
+            print(f"\n[FAIL] {len(money_bad)} problem(s) with a money figure:")
+            seen_m = set()
+            for hit, why in money_bad:
+                line = f"       {hit} \u2014 {why}"
+                if line in seen_m:
+                    continue
+                seen_m.add(line)
+                print(line)
+            print("       The objectives may say what the traffic they target would COST")
+            print("       to buy through Google Ads. That is a market price. They may not")
+            print("       say what it is worth, earns or returns \u2014 those are projections")
+            print("       about the client's business and we do not make them.")
+            print("       scripts/traffic_value.py prints the figure from Ahrefs'")
+            print("       own org_cost, so it is not one to write by hand.")
+            failures += 1
+        elif had_money:
+            print("\n[OK] The cost comparison is framed as a price, not a return")
+
+        # ── Rule 0: one sentence, one fact, then say what it means ───────
+        #
+        # Validated both ways before it shipped: it passes the rewrite the
+        # client said he could not be happier with, and it fails the
+        # paragraph he said could not be understood.
+        over = find_overloaded_sentences(text)
+        if over:
+            print(f"\n[FAIL] {len(over)} sentence(s) carry more than one fact:")
+            for snip, n in over[:5]:
+                print(f"       …{snip}…")
+                print(f"         → {n} figures with a joining clause between them")
+            print("       One sentence per figure, then one sentence saying what they")
+            print("       mean together. plain-language.md, Rule 0, has the worked pair.")
+            failures += 1
+        else:
+            print("\n[OK] Every sentence carries one fact")
+
+        unexplained = find_unexplained_figures(text)
+        if unexplained:
+            print(f"\n[FAIL] {len(unexplained)} paragraph(s) of figures never say what they mean:")
+            for snip, n in unexplained[:4]:
+                print(f"       …{snip}…")
+                print(f"         → {n} figures, and no \"in other words\"")
+            print("       The restatement is the part the reader keeps. It carries NO")
+            print("       numbers — if it needs one, the figures above it are not clear yet.")
+            failures += 1
+        else:
+            print("\n[OK] Figures are followed by what they mean")
+
+        rule0_soft = []
+        machines = find_machine_subjects(text)
+        if machines:
+            rule0_soft.append("machine as subject")
+            print(f"\n[REVIEW] A machine is the subject and the website is the object:")
+            for m in machines[:4]:
+                print(f"         \"{m}…\"")
+            print("         The people are the subject. \"201 people came to the site from")
+            print("         Google\", not \"Google sent the site 201 visits\".")
+
+        chains = find_possessive_chains(text)
+        if chains:
+            rule0_soft.append("possessive chains")
+            print("\n[REVIEW] A possessive chain doing the work of a clause:")
+            for c in chains[:4]:
+                print(f"         \"{c}\"")
+            print("         Three nouns deep before the verb. \"The website recorded 71\".")
+
+        admiring = find_self_admiring(text)
+        if admiring:
+            rule0_soft.append("admiring the framing")
+            print("\n[REVIEW] The writer admiring their own framing:")
+            for hit, why in admiring[:5]:
+                print(f"         \"{hit}\" — {why}")
+
+        repeats = find_repeated_figures(text)
+        if repeats:
+            rule0_soft.append("repeated figures")
+            print("\n[REVIEW] Figure(s) printed more than twice in one document:")
+            for v, n in repeats[:5]:
+                print(f"         {v} × {n}")
+            print("         A figure belongs to one place. Beside a chart or a tile, the")
+            print("         prose says what it MEANS rather than repeating it.")
+        if not rule0_soft:
+            print("\n[OK] Nobody is admiring the prose, and no figure is printed twice")
+
         # Our own planning vocabulary, on a page a client reads.
         shorthand = find_month_table_shorthand(text)
         # ── The monthly plan ─────────────────────────────────────────────
@@ -2150,6 +2666,17 @@ def main():
         failures += 1
     else:
         print("[OK] Page speed is not offered as a saving or an upsell")
+
+    # ── "Keywords", not "search terms" ───────────────────────────────────
+    terms = find_search_term(text)
+    if terms:
+        print(f"\n[REVIEW] \"Search term\" appears in {len(terms)} place(s). The client asked "
+              f"for \"keywords\" \u2014 it is the word on every screen he checks this against, "
+              f"and \"search term\" is a Google Ads label for something slightly different:")
+        for line, snippet in terms[:6]:
+            print(f"         line {line}: {snippet}")
+    else:
+        print("[OK] It says keywords, not search terms")
 
     # ── How long it runs, and that it keeps running ──────────────────────
     term = find_term_statement(text)

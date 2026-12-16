@@ -136,8 +136,22 @@ check( 'the pull-metrics panel was located for scoped checks', $panel !== '' );
 check( 'no benchmark promise in the pull-metrics panel',
 	$panel !== '' && stripos( $panel, 'benchmark' ) === false,
 	'it promised numbers the handler never returns' );
-check( 'the panel names the accounts it read',
-	strpos( $tpl, 'Read just now from' ) !== false );
+// Pull Metrics WRITES now. It used to render a review table the advisor
+// copied figures out of, headed "Read just now from …"; the sources are
+// still named, but underneath the result of the write rather than above a
+// list of numbers to retype.
+check( 'the panel still names the accounts it read',
+	strpos( $tpl, "d.sources.map(esc).join(' \u00b7 ')" ) !== false
+	|| strpos( $tpl, 'd.sources' ) !== false );
+check( 'and it reports what it wrote, in three parts',
+	strpos( $tpl, "'>Updated: '" ) !== false || strpos( $tpl, 'Updated: ' ) !== false );
+check( 'a figure that could not be written is named, not swallowed',
+	strpos( $tpl, 'Could not write: ' ) !== false,
+	'a write that failed while the panel said "updated" is the mistake this '
+	. 'codebase keeps making' );
+check( 'the old review-list handler is gone, not merely disabled',
+	substr_count( $tpl, "querySelectorAll('.six-suggest-metrics')" ) === 1,
+	'two listeners on one button is a bug waiting to happen' );
 
 // ── The profile API tells a client session which it may claim ───────────────
 $api = file_get_contents( dirname( __DIR__, 2 ) . '/portal/class-profile-api.php' );

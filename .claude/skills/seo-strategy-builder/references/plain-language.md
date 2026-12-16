@@ -21,6 +21,87 @@ them. The other skills point here rather than keeping their own copy.
 
 ---
 
+## Rule 0 — One sentence, one fact, then say what it means
+
+**This is the rule the client actually asked for, in these words:** *"You can't
+even understand this line."* He was pointing at a sentence from a finished
+audit:
+
+> ❌ Google search sent donkeytees.ca 201 visits in the last 30 days, and
+> those visits produced 31 of the 71 conversions Donkey Tees' analytics
+> recorded over the same period.
+
+Nothing in it is false. It is still unreadable, for four reasons that each
+have their own fix:
+
+**1. Three facts in one sentence.** 201 visits, 31 conversions, 71
+conversions in total. A reader holding the first is handed the second before
+they have put the first down. **One sentence carries one fact.**
+
+**2. A machine is the subject and a domain is the object.** "Google search
+sent donkeytees.ca 201 visits." Nobody talks like that. The people are the
+subject: **201 people came to the site from Google.** The client's own
+rewrite got this right and ours did not.
+
+**3. A possessive chain doing the work of a clause.** "the 71 conversions
+Donkey Tees' analytics recorded over the same period" — three nouns deep
+before the verb arrives. Say *the website recorded 71 in total.*
+
+**4. It never says what any of it means.** Three figures and no sentence
+telling the reader why they are together. That is the whole point of the
+paragraph and it is the part that was left out.
+
+Here is the same paragraph written to the rule — this is the approved
+version, from the document the client said he could not be happier with:
+
+> ✅ At the time of the review, Google search brought about 200 visits to
+> donkeytees.ca each month. Those visits led to 31 of the 71 conversions
+> recorded by the website in the previous month. In other words, search
+> brought in a relatively small share of website visitors but accounted for
+> close to half of the recorded conversions.
+
+Three sentences. One fact each. Then **"In other words"** — a plain
+restatement of what the figures mean together, in words carrying no numbers
+at all.
+
+### The pattern, as a recipe
+
+1. **State the first figure.** One sentence. Round it.
+2. **State the second.** One sentence. Say whose number it is in plain words
+   — *recorded by the website*, not *Donkey Tees' analytics recorded*.
+3. **Say what they mean together.** Open with *In other words*, *So*, *Put
+   another way*, or just say it. **No numbers in this sentence.** If the
+   restatement needs a figure, the figures above it have not been stated
+   clearly enough.
+
+A paragraph whose figures carry no restatement is a paragraph the reader has
+to do the work in. That is what "very technical" meant.
+
+### What never survives the rule
+
+| Shipped | Why it fails |
+|---|---|
+| That ratio is the opportunity in one line | The writer admiring their own framing. Say the thing, not that you have said it well |
+| The shape of that is encouraging and narrow at the same time | A literary construction where a plain one was available |
+| The searches Donkey Tees named as priorities are still open ground | Metaphor. *No page on the site answers them yet* |
+| …and none of those have turned into a click yet, because what ranks is a product grid rather than a page about tote bags | A reason dragged behind the fact on a comma. Its own sentence |
+| Google search sent donkeytees.ca 201 visits | Machine as subject, domain as object |
+
+### Each figure appears once in the whole document
+
+The 201 visits appeared in the summary prose, again in a stat tile, and
+again in a scorecard verdict. Three times on two pages. The client called it
+*"a lot of repetitive information"* and he is counting correctly.
+
+**A figure belongs to exactly one place.** If it is in a stat tile, the prose
+beside it does not repeat it — the prose says what it means. If a scorecard
+row needs it, the tile does not. Decide once, per figure, per document.
+
+This is the same rule as *One shape per fact* further down; this is its
+sentence-level half.
+
+---
+
 ## Rule 1 — The document is for the client, not for the reviewer
 
 This is the rule that was missing, and it caused more damage than anything
@@ -400,6 +481,68 @@ document. The ceiling is now 15% and there is no floor.
   scannable and can go straight to a developer.
 
 ---
+
+## One shape per fact: a chart or a table, never both
+
+The 12-month objectives arrived as a bar chart of seven rows, and then
+immediately below it, a table of the same seven rows. Same figures, same
+order, twice. The client's words: *"there are sometimes progress bars that
+are showing the same thing that the table is showing right under it."*
+
+A reader who meets a fact twice does not read it twice. They stop trusting
+that anything in the document was decided, because a document that cannot
+choose how to show seven numbers has not been edited.
+
+So: **every figure appears in exactly one shape.** Pick by what the reader
+is doing with it.
+
+| The reader is | Give them | Not |
+|---|---|---|
+| Reading off exact values, or several columns per row | a table | a chart with the numbers printed on it |
+| Comparing magnitudes at a glance, one value per row | a chart | a chart *and* the table |
+| Looking at one number that carries a section | a stat tile | a one-row table |
+| Following a shape over time | a line | a table of twelve months |
+
+**The 12-month objectives are a table.** Always, and only. Three columns —
+what we measure, where it starts, where it gets to — and nothing else. It
+is a contract, the reader checks it line by line against the monthly
+report, and a bar chart of a contract is decoration.
+
+Where a chart earns its place, it is for something the table cannot show:
+the eleven keyword clusters by volume is a chart, because the point is that
+one cluster is six times another and no column of numbers says that as
+fast. That chart then has no table under it.
+
+### Illustrations are not filler
+
+The brief is *more* illustration, not less — but every one has to carry a
+fact that is not already somewhere else on the page. Before drawing
+anything, say what it shows that the prose around it does not. If the
+answer is "the same thing, visually", it does not go in.
+
+## Say "keywords", not "search terms"
+
+The client asked for this in those words, and he is right for a reason worth
+keeping: **"search term" was us being careful and it reads as us being
+vague.** A business owner paying for SEO knows what a keyword is. It is the
+one piece of our vocabulary they already own, and replacing it with a
+softer phrase makes the document sound like it is explaining something to
+somebody who did not ask.
+
+| Write | Not |
+|---|---|
+| keywords | search terms, search phrases, queries |
+| the keywords we are targeting | the terms we are working to |
+| keywords you rank for | searches you appear for |
+
+Two places keep the longer phrase, because there the precision is the
+point: **"what people are searching for"** as a section title, where the
+subject is the behaviour rather than the list; and **"the searches that
+bring businesses placing orders of 25 pieces and up"**, where the sentence
+is about demand, not about a keyword set.
+
+`check_strategy_doc.py` flags "search term" as a REVIEW rather than a
+failure, because those two uses are real.
 
 ## Round every estimate, and keep the word "estimated"
 

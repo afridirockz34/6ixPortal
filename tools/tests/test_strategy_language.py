@@ -19,6 +19,7 @@ not read.
 
     python tools/tests/test_strategy_language.py
 """
+import re
 import subprocess
 import sys
 import tempfile
@@ -271,8 +272,9 @@ AUDITY = """# SEO strategy
 ## Technical findings
 
 The crawl found 412 crawl errors and 38 redirect chains across the site.
-Overall health score is 61/100. Severity: high. The previous agency left
-fourteen orphan pages behind when they handed over.
+Overall health score is 61/100. In other words, most of the site works and a
+handful of paths do not. Severity: high. The previous agency left fourteen
+orphan pages behind when they handed over.
 """
 code, out = run(AUDITY)
 check("audit vocabulary in a strategy is surfaced",
@@ -1335,6 +1337,328 @@ check("  and states the rules that replaced the inverted ones",
       and "we'll" in SKILL_MD.lower()
       and "bare imperative" in SKILL_MD.lower(),
       SKILL_MD[:200])
+
+
+# ── A ranking nobody measured ────────────────────────────────────────────
+#
+# The worst thing this document has ever done. A strategy went out with a
+# keyword table whose "Today" column said the client ranked 1 for a term
+# they do not rank for at all.
+#
+# Everything else in this file is about how a true thing is said. This is
+# about a false thing being said, in the column a client checks first, and
+# it is the only voice gate that is a hard failure: it puts every other
+# number in the document in doubt, and it plans the wrong year, because
+# there is nothing left to gain on a term already won.
+
+FABRICATED = """# SEO Strategy
+
+## Keywords we are working to
+
+| Keyword | Monthly searches | Today | Target |
+|---|---|---|---|
+| seo company mississauga | 1,200 | 1 | 1 |
+| seo agency toronto | 2,400 | 4 | 1 |
+| local seo services | 900 | 7 | 3 |
+"""
+
+SOURCED = """# SEO Strategy
+
+## Keywords we are working to
+
+| Keyword | Monthly searches (Ahrefs estimate) | Position (Search Console, 10 Nov) | Target |
+|---|---|---|---|
+| seo company mississauga | 1,200 | Not ranking | Page one |
+| seo agency toronto | 2,400 | 34 | Page one |
+| local seo services | 900 | 12 | Top three |
+"""
+
+_, bad_out = run(FABRICATED, name="fabricated.md")
+check("a bare Today column of positions fails",
+      "[FAIL]" in bad_out and "position nobody measured" in bad_out, bad_out[:400])
+check("  and the reason names the missing source",
+      "does not say where the position came from" in bad_out)
+check("  and that no keyword reads Not ranking",
+      "none reads Not ranking" in bad_out,
+      "a client being sold a strategy does not rank for all of their targets")
+
+_, ok_out = run(SOURCED, name="sourced.md")
+check("a sourced column with an unranked row passes",
+      "[OK] No position is claimed without a source" in ok_out, ok_out[:400])
+check("  and it is not flagged for anything else in that table",
+      "position nobody measured" not in ok_out)
+
+# The gate must not fire on a baseline table, which is one row per metric
+# and whose Today column is an aggregate with its own source in the prose.
+BASELINE = """# SEO Strategy
+
+## Our 12-month objectives
+
+| What we measure | Today | By month 12 |
+|---|---|---|
+| Visits from Google search | 201 a month | 500 a month |
+| Keywords on page one | 12 | 45 |
+"""
+_, base_out = run(BASELINE, name="baseline.md")
+check("a baseline table's Today column is not a keyword position",
+      "position nobody measured" not in base_out,
+      "one row per metric, not one row per keyword — the aggregate is allowed")
+
+
+# ── One shape per fact, and the words for it ─────────────────────────────
+PL = (REPO / ".claude/skills/seo-strategy-builder/references/plain-language.md").read_text(encoding="utf-8")
+DA = (REPO / ".claude/skills/seo-strategy-builder/references/document-assembly.md").read_text(encoding="utf-8")
+KS = (REPO / ".claude/skills/seo-strategy-builder/references/keyword-strategy.md").read_text(encoding="utf-8")
+
+check("the duplication rule is written down",
+      "One shape per fact" in PL and "showing the same thing that the table" in PL)
+check("  and the objectives are a table and only a table",
+      "THE OBJECTIVES ARE A TABLE AND ONLY A TABLE" in DA)
+check("  with the instruction that caused it removed",
+      "Put the `goal` figure above this table" not in DA,
+      "this file used to ask for the chart that duplicated the table")
+check("illustrations still have to carry a fact of their own",
+      "Illustrations are not filler" in PL)
+
+check("keywords, not search terms",
+      'Say "keywords", not "search terms"' in PL)
+
+check("the position column has its own contract",
+      "Where they rank today" in KS and "Not ranking" in KS)
+
+check("the GMB grid has to have a map behind it",
+      "A GRID WITH NO MAP UNDER IT IS THE LAST RESORT" in DA
+      and "map_image" in DA)
+
+check("the objectives have to be worth something",
+      "What the objectives have to be worth" in DA
+      and "Never worth, earns, returns, or a lead count" in DA,
+      "a count of keywords is not a return on thirty thousand dollars")
+
+
+# ── Rule 0: one sentence, one fact, then say what it means ───────────────
+#
+# Validated the way CLAUDE.md requires: against the document the client
+# rejected (must fail), and against the one he said he could not be happier
+# with (must pass). A check that fails the approved document is wrong,
+# whatever it is measuring.
+
+REJECTED_V = """# SEO Audit
+
+## Executive summary
+
+Google search sent donkeytees.ca 201 visits in the last 30 days, and those visits produced 31 of the 71 conversions Donkey Tees' analytics recorded over the same period.
+
+That ratio is the opportunity in one line: organic search is under one percent of the site's sessions and close to half of what the site converts.
+
+Ahrefs can see donkeytees.ca ranking for 14 searches in Canada, and 12 of them sit on page one. The shape of that is encouraging and narrow at the same time.
+"""
+
+APPROVED_V = """# SEO Strategy
+
+## 1. Introduction
+
+At the time of the review, Google search brought about 200 visits to donkeytees.ca each month. Those visits led to 31 of the 71 conversions recorded by the website in the previous month. In other words, search brought in a relatively small share of website visitors but accounted for close to half of the recorded conversions.
+
+Our goal is to grow the number of relevant people finding Donkey Tees through Google, especially businesses, schools, teams and organizations looking to place larger apparel orders.
+
+## 4. What people are searching for
+
+Our research identified 121 relevant keywords with an estimated combined monthly search volume of about 34,500 in Canada. We grouped these searches by the products people are looking for, then matched each group to the page that should answer them.
+
+Hoodies are a key focus because Donkey Tees identified them as one of its most profitable products. The research estimates about 2,300 monthly Canadian searches for "custom hoodies" and 1,000 for "custom hoodies Canada." Custom hats and tote bags also show promising demand and relatively low competition.
+"""
+
+_, bad_v = run(REJECTED_V, name="rejected-voice.md")
+check("the sentence the client could not understand fails",
+      "carry more than one fact" in bad_v, bad_v[:300])
+check("  and it is named as a paragraph that never says what it means",
+      "never say what they mean" in bad_v)
+check("  a machine as the subject is flagged",
+      "machine is the subject" in bad_v and "Google search sent donkeytees.ca" in bad_v)
+check("  so is the possessive chain",
+      "possessive chain" in bad_v)
+check("  and the writer admiring the framing",
+      "admiring their own framing" in bad_v
+      and "in one line" in bad_v and "The shape of that is" in bad_v)
+
+_, good_v = run(APPROVED_V, name="approved-voice.md")
+check("the approved rewrite passes every Rule 0 check",
+      "[OK] Every sentence carries one fact" in good_v
+      and "[OK] Figures are followed by what they mean" in good_v,
+      "A check that fails the benchmark is wrong, whatever it is measuring.\n"
+      + good_v[:500])
+check("  and nothing in it is read as admiring or repeated",
+      "[OK] Nobody is admiring the prose" in good_v, good_v[:400])
+
+# A range is one fact about a range, not two facts. This failed a correctly
+# written check block before the counter was made range-aware.
+RANGE_OK = """# SEO Strategy
+
+## 2. Titles
+
+You have a title tag, but at 28 characters it is shorter than the 50 to 60 that Google will show in full. A title tag is the blue line somebody clicks in a search result.
+"""
+_, range_out = run(RANGE_OK, name="range.md")
+check('"between 50 and 60" is one fact, not two',
+      "carry more than one fact" not in range_out, range_out[:300])
+
+check("Rule 0 is written down where the model reads it",
+      "Rule 0 \u2014 One sentence, one fact".replace("\u2014", "—") in PL
+      or "Rule 0 — One sentence, one fact" in PL)
+PL_FLAT = " ".join(PL.split())
+check("  with the rejected line and the approved rewrite beside each other",
+      "You can't even understand this line" in PL_FLAT
+      and "In other words" in PL_FLAT,
+      "the quote wraps across lines in the source, so compare on flattened text")
+check("  and the rule that each figure appears once",
+      "Each figure appears once in the whole document" in PL)
+
+AUDIT_TPL = (REPO / ".claude/skills/seo-audit-report/references/report-template.md").read_text(encoding="utf-8")
+check("the audit carries the same contract",
+      "How the sentences are built" in AUDIT_TPL
+      and "People are the subject" in AUDIT_TPL)
+check("  and numbers its sections",
+      "### Numbered sections" in AUDIT_TPL)
+
+
+# ── The one dollar figure the objectives are allowed ─────────────────────
+#
+# The objectives section is where a client decides whether a year was worth
+# thirty thousand dollars, and a count of keywords does not answer that. So
+# it may say what the clicks it targets would COST to buy through Google
+# Ads — a market price, which is the only reason it survives the no-ROI
+# rule at all.
+#
+# The line it must not cross is one word wide: "would cost" is a price,
+# "is worth" and "would earn" are returns.
+
+PRICE = """# SEO Strategy
+
+## 13. 12-month objectives
+
+Reaching the 300 clicks a month this plan targets would cost approximately
+$870 a month through Google Ads, at the advertised cost per click for these
+keywords.
+"""
+_, price_out = run(PRICE, name="price.md")
+check("a cost framed as a price passes",
+      "[OK] The cost comparison is framed as a price" in price_out, price_out[:400])
+
+RETURN = """# SEO Strategy
+
+## 13. 12-month objectives
+
+This plan is worth $45,000 a year in new revenue, and should bring in 40 new
+leads a month once the pages are ranking.
+"""
+_, ret_out = run(RETURN, name="return.md")
+check("a revenue claim fails", "problem(s) with a money figure" in ret_out, ret_out[:400])
+check("  and the value claim is named", "a value claim about their business" in ret_out)
+check("  and the revenue word", "we do not project returns" in ret_out)
+check("  and the lead count", "a projection about their business" in ret_out)
+
+UNFRAMED = """# SEO Strategy
+
+## 13. 12-month objectives
+
+The keywords in this plan represent approximately $7,400 a month.
+"""
+_, unf_out = run(UNFRAMED, name="unframed.md")
+check("a dollar figure with no cost framing fails",
+      "would COST to buy" in unf_out,
+      "an unframed figure in a strategy reads as money coming in")
+
+UNROUNDED = """# SEO Strategy
+
+## 13. 12-month objectives
+
+Reaching the 300 clicks a month this plan targets would cost $7,412.88 a month
+through Google Ads, at the advertised cost per click for these keywords.
+"""
+_, unr_out = run(UNROUNDED, name="unrounded.md")
+check("an unhedged money figure is flagged",
+      "not marked as an estimate" in unr_out,
+      "it is a modelled auction price and it is rounded")
+
+# A figure inside backticks is a quotation, not a claim. The benchmark
+# discusses rounding with `approximately $23,600/month` and `$23,655` as
+# worked examples, and the first version read both as promises.
+QUOTED = """# SEO Strategy
+
+## 13. 12-month objectives
+
+Round every estimate: write `approximately $23,600/month`, never `$23,655`.
+The last three digits are noise.
+"""
+_, q_out = run(QUOTED, name="quoted.md")
+check("a money figure inside backticks is not a claim",
+      "problem(s) with a money figure" not in q_out, q_out[:300])
+
+BM = (REPO / ".claude/skills/seo-strategy-builder/assets/client-letter-benchmark.md").read_text(encoding="utf-8")
+_, bm_out = run(BM, name="bench-money.md")
+check("the benchmark's own cost sentence is not flagged",
+      "problem(s) with a money figure" not in bm_out,
+      "a check that fails the benchmark is wrong, whatever it is measuring\n"
+      + bm_out[:400])
+
+# ── The script that produces the figure ──────────────────────────────────
+#
+# It no longer computes anything. Ahrefs' site-explorer-metrics already
+# returns org_cost — what a site's organic traffic would cost to buy
+# through Google Ads — and the client asked for no complicated numbers.
+# A figure we computed is one we have to defend; a figure Ahrefs computed
+# is one he can check in Ahrefs.
+VALUE = REPO / ".claude/skills/seo-strategy-builder/scripts/traffic_value.py"
+r = subprocess.run([sys.executable, str(VALUE), "--today", "1306", "--rival", "1830000",
+                    "--rival-name", "T-Shirt Elephant", "--client-name", "donkeytees.ca"],
+                   capture_output=True, text=True)
+out = r.stdout + r.stderr
+check("the value script runs", r.returncode == 0, out[:400])
+check("  it reads org_cost as cents",
+      "$13 a month" in out,
+      "1306 cents is $13.06, and that is the field's unit\n" + out)
+check("  it rounds the competitor hard",
+      "$18,500" in out, "nobody can defend the cents on an auction estimate\n" + out)
+check("  it writes the comparison as a cost",
+      "would cost about" in out and "That gap is what this plan goes after" in out)
+check("  and it repeats the rule it must not break",
+      "Never worth, earns, returns, or a lead count" in out)
+
+r2 = subprocess.run([sys.executable, str(VALUE), "--today", "1306"], capture_output=True, text=True)
+check("a competitor is optional", r2.returncode == 0 and "$13 a month" in r2.stdout)
+
+DA2 = (REPO / ".claude/skills/seo-strategy-builder/references/document-assembly.md").read_text(encoding="utf-8")
+DA2F = re.sub(r"\s+", " ", DA2)   # the file is hard-wrapped; prose assertions read it flat
+check("the contract sends the model to the script, not to its own arithmetic",
+      "traffic_value.py" in DA2 and "Ahrefs already computes it, so we do not" in DA2F)
+
+# ── The four things the client asked the objectives to become ────────────
+check("1. the table commits to a figure at month three",
+      "| What we measure | Today | By month 3 | By month 12 |" in DA2
+      and "will not reach month six" in DA2F,
+      "the year read as twelve months of waiting")
+check("   and a row that cannot move by then says so rather than inventing one",
+      "A dash is honest" in DA2F)
+check("2. quality keywords, never search terms",
+      'Never "search terms". Never a bare count' in DA2
+      and "Quality keywords on page one" in DA2F)
+check("   with the demand behind them on the same row",
+      "worth an estimated 12,400 searches a month between them" in DA2F)
+check("3. the commercial split is stated before the client finds it",
+      "Say the split before the client finds it" in DA2
+      and "10\u201315% easy keywords is the honest band" in DA2F)
+check("4. the value figure is Ahrefs' own, not ours",
+      "Ahrefs already computes it, so we do not" in DA2F
+      and "org_cost" in DA2 and "in cents" in DA2)
+check("   and it is a cost, never a return",
+      "A cost to buy. Never worth, earns, returns, or a lead count" in DA2F)
+check("the section is shown written out, not only described",
+      "What the section reads like when all four land" in DA2
+      and "Six rows, four columns, three sentences" in DA2F,
+      "the example outranks the rule")
+check("and it still carries no chart",
+      "No chart \u2014 once each row carries" in DA2F)
 
 print()
 print(f"Passed: {passed}  Failed: {failed}")

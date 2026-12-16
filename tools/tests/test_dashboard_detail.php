@@ -37,6 +37,7 @@ $root = dirname( __DIR__, 2 );
 $cust = file_get_contents( $root . '/portal/templates/customer-dashboard.php' );
 $adv  = file_get_contents( $root . '/portal/templates/advisor-dashboard.php' );
 $trk  = file_get_contents( $root . '/portal/class-tracking.php' );
+$ajx  = file_get_contents( $root . '/portal/ajax-handlers.php' );
 $tsk  = file_get_contents( $root . '/portal/class-tasks.php' );
 
 // ── Optimization proof ───────────────────────────────────────────────────
@@ -159,6 +160,178 @@ check( 'the list sorts by least finished, with no-plan last',
 check( 'the Review button follows the column beside it',
 	strpos( $adv, 'if($mpct!==null && $mpct<50):' ) !== false,
 	'driven by health it would flag a client at 20 of 20 and not one at 2 of 20' );
+
+// ── The advisor's metric panel: the foundation ───────────────────────────
+//
+// The advisor's words: "I have to pull data each time and then set the
+// before value to the one that I added before as now. It is a manual work."
+//
+// It was manual because nothing in the portal recorded WHICH metrics an
+// integration can measure. Every row looked the same, so every row was
+// treated as hand-entered. These are the pieces the panel is built on.
+echo "\n── Every metric says where it comes from ────────────────────────────\n";
+
+$dm_src = file_get_contents( $root . '/portal/class-dashboard-metrics.php' );
+
+check( 'the catalogue declares a source per metric',
+	substr_count( $dm_src, "'source' =>" ) >= 20,
+	'the panel cannot tell auto from manual without it' );
+check( 'the sources are named for a human',
+	strpos( $dm_src, "function sources()" ) !== false
+	&& strpos( $dm_src, "'label' => 'Entered by hand'" ) !== false );
+check( 'and each says whether anything refreshes it',
+	strpos( $dm_src, "'auto' => false" ) !== false
+	&& strpos( $dm_src, "function is_auto(" ) !== false );
+check( 'an Ahrefs figure is marked an estimate',
+	strpos( $dm_src, "'ahrefs'       => array( 'label' => 'Ahrefs',           'auto' => true, 'estimate' => true )" ) !== false,
+	'a measurement and an estimate must not become indistinguishable' );
+check( 'a metric the advisor invented reads as custom',
+	strpos( $dm_src, 'function is_custom(' ) !== false );
+check( 'and an uncatalogued metric defaults to manual, not to auto',
+	strpos( $dm_src, "return 'manual';" ) !== false
+	&& strpos( $dm_src, 'a stale custom' ) !== false,
+	'a stale custom figure beside six live ones is the worst row on the page' );
+
+check( 'the panel can list what COULD be measured, not just what is saved',
+	strpos( $dm_src, 'function measurable(' ) !== false );
+check( '  including metrics with no row yet',
+	strpos( $dm_src, 'is the thing the advisor needs to' ) !== false,
+	'"we could measure this and nobody turned it on" is invisible in a list '
+	. 'built from saved rows' );
+
+echo "\n── The GMB metrics that were asked for ──────────────────────────────\n";
+
+foreach ( array( 'gmb_top3_points', 'gmb_top3_pct', 'gmb_new_reviews',
+                 'gmb_new_review_rating', 'gmb_review_reply_rate', 'gmb_photos' ) as $k ) {
+	check( "$k is in the catalogue", strpos( $dm_src, "'$k'" ) !== false );
+}
+check( 'top-three grid points is explained as the one to lead on',
+	strpos( file_get_contents( $root . '/.claude/skills/seo-strategy-builder/references/performance-tracking.md' ),
+	        'the local metric worth leading on' ) !== false );
+check( 'and new reviews carries its warning',
+	strpos( file_get_contents( $root . '/.claude/skills/seo-strategy-builder/references/performance-tracking.md' ),
+	        'NOT the profile\'s lifetime review count' ) !== false );
+
+echo "\n── The two columns, added the way this codebase has to add them ─────\n";
+
+check( 'published and source are the columns',
+	strpos( $dm_src, 'function metric_columns()' ) !== false
+	&& strpos( $dm_src, "'published' => \"TINYINT(1) NOT NULL DEFAULT 1\"" ) !== false );
+check( 'existing rows stay visible',
+	strpos( $dm_src, 'DEFAULT 1' ) !== false
+	&& strpos( $dm_src, 'would be a worse bug than the one' ) !== false,
+	'a migration that hid live metrics is worse than the gap it closes' );
+check( 'they are added by an explicit ALTER, not by dbDelta',
+	strpos( $dm_src, 'ADD COLUMN' ) !== false
+	&& strpos( $dm_src, 'CLAUDE.md spells out why' ) !== false,
+	'dbDelta does not ALTER when the statement says CREATE TABLE IF NOT EXISTS' );
+check( 'a failed ALTER is not recorded as done',
+	strpos( $dm_src, "if ( ! \$out['failed'] ) {" ) !== false
+	&& strpos( $dm_src, 'would never be retried' ) !== false,
+	'MySQL strict mode fails the whole UPDATE on a column that is not there' );
+check( 'a fresh install does not record the signature either',
+	strpos( $dm_src, 'Do NOT record the' ) !== false );
+check( 'the migration runs on both hooks',
+	substr_count( $dm_src, "'Six_Dash_Metrics', 'ensure_metric_columns'" ) === 2 );
+check( 'and is guarded for the test harness',
+	strpos( $dm_src, "if ( function_exists( 'add_action' ) ) {" ) !== false,
+	'the suite loads this class with no WordPress around it' );
+
+// ── The panel itself ─────────────────────────────────────────────────────
+echo "\n── One box per measurable metric, not per saved row ─────────────────\n";
+
+check( 'the panel merges the catalogue with the saved rows',
+	strpos( $adv, 'Six_Dash_Metrics::measurable($slug)' ) !== false
+	&& strpos( $adv, '$svc_boxes' ) !== false );
+check( 'a metric with no figure yet still gets a box',
+	strpos( $adv, 'Not pulled yet' ) !== false,
+	'"we can measure this and nobody turned it on" was invisible in a list '
+	. 'built from saved rows' );
+check( 'and it says how to fill it',
+	strpos( $adv, 'Press Pull Metrics to read it from' ) !== false );
+check( 'a row the advisor invented is kept, not dropped for being uncatalogued',
+	strpos( $adv, "'custom' => class_exists('Six_Dash_Metrics')" ) !== false );
+check( 'an auto metric is badged auto with its source',
+	strpos( $adv, '>Auto</span>' ) !== false );
+check( 'a manual one is badged manual',
+	strpos( $adv, '>Manual</span>' ) !== false
+	&& strpos( $adv, 'update by hand' ) !== false,
+	'the client asked for custom metrics to be visually distinct, because they '
+	. 'are the ones that go stale silently' );
+check( 'a custom row says it is the advisor\'s own',
+	strpos( $adv, 'Your own metric' ) !== false );
+
+echo "\n── The checkbox decides what the customer sees ──────────────────────\n";
+
+check( 'every saved box carries a publish checkbox',
+	strpos( $adv, 'class="six-metric-pub"' ) !== false
+	&& strpos( $adv, "Show on the customer's dashboard" ) !== false );
+check( 'a missing column reads as published, not hidden',
+	strpos( $adv, "!isset(\$met->published) || (int)\$met->published === 1" ) !== false,
+	'a migration that hid live metrics is worse than the gap it closes' );
+check( 'the toggle reverts itself when the write fails',
+	strpos( $adv, 'self.checked=!on;' ) !== false,
+	'a tick that stays ticked while the write failed is an advisor believing '
+	. 'a metric is live when the customer cannot see it' );
+check( 'the endpoint exists and reports a refused write',
+	strpos( $ajx, "wp_ajax_six_set_metric_published" ) !== false
+	&& strpos( $ajx, "if ( \$ok === false ) {" ) !== false );
+check( 'matched-but-unchanged is not read as a failure',
+	strpos( $ajx, 'returns 0 for "matched but unchanged"' ) !== false,
+	'$wpdb->update returns 0 when the value was already what you set' );
+check( 'the customer only sees published rows',
+	strpos( $cust, "(int) \$m->published === 1" ) !== false );
+// A fragment that sits inside one line. Flattening is not enough on its
+// own here: the comment is a /* */ block, so collapsing whitespace leaves
+// the leading "*" of each continuation line in the middle of the sentence.
+check( '  filtered in PHP so a missing column cannot blank the dashboard',
+	strpos( $cust, 'fail the whole query on an unknown column' ) !== false );
+
+echo "\n── Pull Metrics writes, and rotates before/now ──────────────────────\n";
+
+check( 'there is one gatherer, shared by both callers',
+	strpos( $ajx, 'function six_gather_live_metrics(' ) !== false
+	&& substr_count( $ajx, 'six_gather_live_metrics(' ) >= 3,
+	'a second copy would drift, and the half that drifted would be the one '
+	. 'nobody was looking at' );
+check( 'the pull endpoint exists',
+	strpos( $ajx, 'wp_ajax_six_pull_service_metrics' ) !== false );
+check( 'THE ROTATION: the old now becomes before',
+	strpos( $ajx, "'previous_value' => \$row ? (string) \$row['current_value']" ) !== false,
+	'this is the hand work the endpoint exists to remove' );
+check( 'targets are never touched by a pull',
+	strpos( $ajx, 'It comes from the strategy, never from a pull' ) !== false );
+check( 'a metric nothing can measure is left completely alone',
+	strpos( $ajx, 'A metric the catalogue has no source for is left completely alone' ) !== false,
+	'overwriting a hand-entered figure with a blank is silent loss' );
+check( 'a brand new metric is created unpublished',
+	strpos( $ajx, "\$data['published'] = 0;" ) !== false,
+	'a pull that silently put six new figures on a dashboard would be the '
+	. 'portal deciding what the client sees' );
+check( 'the write is suppressed so the JSON is not corrupted',
+	strpos( $ajx, "\$wpdb->suppress_errors( true );" ) !== false );
+check( 'and a failed write is named in the response',
+	strpos( $ajx, "'failed'   => \$failed," ) !== false
+	&& strpos( $ajx, 'Reported, never swallowed' ) !== false );
+
+echo "\n── Daily at 8am, without anybody pressing anything ──────────────────\n";
+
+check( 'the daily sync refreshes the auto metrics',
+	strpos( $trk, 'function refresh_auto_metrics()' ) !== false
+	&& strpos( $trk, 'self::refresh_auto_metrics();' ) !== false );
+check( 'it skips anything manual',
+	strpos( $trk, 'Six_Dash_Metrics::is_auto(' ) !== false );
+check( 'it creates nothing overnight',
+	strpos( $trk, 'Nothing is CREATED here' ) !== false,
+	'a new metric appearing on a dashboard with no advisor having looked at '
+	. 'it is the portal deciding' );
+check( 'an unchanged figure is not rewritten',
+	strpos( $trk, "=== \$now ) continue;" ) !== false,
+	'rotating before/now on an identical pull would erase the real previous' );
+check( 'a failed row is logged and the rest carry on',
+	strpos( $trk, 'daily refresh failed for' ) !== false );
+check( 'the sync runs at 08:00 site time',
+	strpos( $trk, "strtotime( 'today 08:00', \$now )" ) !== false );
 
 echo "\nPassed: $pass  Failed: $fail\n";
 exit( $fail ? 1 : 0 );

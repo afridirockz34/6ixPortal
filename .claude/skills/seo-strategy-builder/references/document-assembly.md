@@ -92,7 +92,7 @@ no dependencies, embeds directly into Word, Pages and Google Docs.
 
 | Section | Figure | Instead of |
 |---|---|---|
-| Objectives | `goal` — today against target, two bars a row | The ten-row objectives table |
+| Objectives | **Nothing — the table carries it.** See *The objectives table* | A chart duplicating the table under it |
 | What happens when | `journey` — a twelve-month track with the work on it | Reading the month table to find out roughly when things land |
 | Google Business Profile | `compare` — the firm's bar in colour against competitors | The grid table of average positions and review counts |
 | Monthly report | `ring` — a progress circle per objective | A column of numbers |
@@ -157,7 +157,7 @@ Sixteen sections, in this order, and nothing else.
 | 11 | Content Development & SEO Authority | The article programme |
 | 12 | Content Voice & Tone | Who is reading and what they are worried about |
 | 13 | What this sounds like on the page | A worked passage of real page copy, quoted |
-| 14 | Our 12-Month SEO Objectives | The objectives table, with the `goal` figure above it |
+| 14 | Our 12-Month SEO Objectives | The objectives table, and nothing else. See *The objectives table* |
 | 15 | Ongoing SEO Management & Reporting | Monitoring, monthly reports, quarterly reviews, the monthly map-grid re-check |
 | 16 | Closing Thoughts | Three paragraphs |
 
@@ -280,12 +280,32 @@ targeting locally.
 the location, pick the keyword, and use the map BrightLocal draws. It has
 Google's own street map underneath, which is what makes it legible.
 
-**Fallback: generate it.** When BrightLocal is unreachable, or the report has
-not been run yet, `scripts/make_figures.py` draws a `grid` figure from the
-point results — each of the points positioned where it actually sits, shaded
-by rank band, with the office marked. It has no street map under it, so it
-is the second choice, but the section is never empty and the geography is
-still there.
+**Second: generate it, with the map behind it.**
+`scripts/make_figures.py` draws a `grid` figure from the point results —
+each point where it actually sits, shaded by rank band, the office marked.
+**Give it `map_image`.** It is a data URI or URL of the same ground the
+points cover, drawn behind them under a light scrim so a rank sitting over
+a park is still legible:
+
+```json
+{ "kind": "grid", "keyword": "custom hoodies toronto",
+  "avg_rank": 31.1, "map_image": "data:image/png;base64,…",
+  "points": [ {"latitude": 43.70, "longitude": -79.50, "rank": 2}, … ] }
+```
+
+`seo-audit-report/scripts/fetch_map.py` builds one from the grid's own
+bounding box off OpenStreetMap tiles, and the bounds it computes are the
+bounds `grid` draws to, so the two agree. Credit OpenStreetMap wherever the
+map appears. It needs Pillow; where that is not available, say so in the
+session rather than letting the grid go out unmapped.
+
+**A GRID WITH NO MAP UNDER IT IS THE LAST RESORT, NOT THE DEFAULT.** The
+client asked for this directly — *"The GMB keyword results should have map
+behind the grid"* — and the reason is that without the ground, the finding
+is unreadable: nobody can tell whether "strong in the north, gone in the
+south" means three blocks or thirty kilometres, and that direction *is* the
+finding. A grid of coloured circles on a blank panel is a picture of some
+numbers.
 
 Either way, say underneath what the grid shows in one sentence: *the profile
 appears at none of the 49 points we track for this search.*
@@ -372,9 +392,136 @@ check the target later. A target that lives only in the PDF is a target
 nobody will ever be held to, and a pull date printed beside it was never what
 made it checkable.
 
-**Put the `goal` figure above this table.** Five or six rows of today-against-
-target bars is the single most useful picture in the document, and the table
-underneath carries the dates for whoever wants them.
+**THE OBJECTIVES ARE A TABLE AND ONLY A TABLE. No `goal` figure above it.**
+
+This file used to say the opposite, and the result shipped: a bar chart of
+seven rows, and immediately under it a table of the same seven rows, same
+figures, same order. The client's words — *"there are sometimes progress
+bars that are showing the same thing that the table is showing right under
+it."* A reader who meets a fact twice does not read it twice; they stop
+believing the document was edited. `plain-language.md`, *One shape per
+fact*, is the general rule and this is the case that produced it.
+
+Use `goal` where there is no table — a monthly report, a mid-year review.
+Not here.
+
+### What the objectives have to be worth
+
+The table above is honest and it is **underwhelming**, and the client said
+so plainly: a business owner looking at a year and thirty thousand dollars
+does not settle for *45 search terms on page one*.
+
+Four things change, and none of them is a bigger number.
+
+#### 1. A fourth column: by month three
+
+| What we measure | Today | By month 3 | By month 12 |
+|---|---|---|---|
+
+The year reads as twelve months of waiting because the plan is ordered by
+how a site gets built. **A client who sees nothing until month six will not
+reach month six.** So the table commits to a figure at ninety days as well
+as at twelve months, and the first ninety days are ordered to produce it:
+the page-two keywords that need one push, the Business Profile work that
+shows on a phone in week one, the pages that already rank and are one
+rewrite from better.
+
+Month three is a real commitment, not a staging post. Pick figures the plan
+can actually reach, and if a row cannot move by month three, write `—` and
+say why in the sentence underneath. A dash is honest. An invented interim
+number is the ranking problem again.
+
+#### 2. Quality keywords, and the volume behind them
+
+**Never "search terms". Never a bare count.** The row names what kind of
+keyword it is and carries the demand behind it:
+
+| Weak | Write |
+|---|---|
+| Search terms ranking on page one | **Quality keywords on page one** — commercial searches, with the monthly demand behind them |
+| 45 | **45**, worth an estimated 12,400 searches a month between them |
+| Keywords tracked | **Keywords we are competing for** |
+| Average position | **Where you sit for the keywords that matter** |
+
+"Quality" is doing real work there, not decoration — it is the claim that
+these are keywords somebody uses when they are ready to buy, and point 3 is
+how we keep that claim honest.
+
+#### 3. Say the split before the client finds it
+
+A plan that quietly pads its target with easy keywords reports well and
+sells nothing. So say the ratio out loud, in the sentence under the table:
+
+> Of the 45, around 38 are commercial keywords — somebody looking to place
+> an order. The rest are easier, lower-competition terms that move early and
+> show the work is landing before the competitive ones do.
+
+Saying it first is the whole trick. A client who finds a padded list
+themselves stops trusting the list; a client who was told the ratio reads it
+as planning. **Roughly 10–15% easy keywords is the honest band** — enough to
+show movement in the first quarter, not enough to carry the result.
+
+#### 4. The one figure that answers "what am I getting for this"
+
+A business owner has one price for a click, because Google Ads sold them
+one. Ahrefs already computes it, so we do not:
+
+```bash
+python scripts/traffic_value.py --today 1306 --rival 1830000 \
+    --rival-name "T-Shirt Elephant" --client-name "donkeytees.ca"
+```
+
+`site-explorer-metrics` returns `org_cost` — what a site's current organic
+traffic would cost to buy through Google Ads, **in cents**. Run it for the
+client and for one named competitor. That is the whole calculation.
+
+> The visits donkeytees.ca gets from Google today would cost about $13 a
+> month to buy through Google Ads. T-Shirt Elephant's would cost about
+> $18,500. That gap is what this plan goes after.
+
+**Keep it that simple.** The client asked for no complicated numbers, and
+he is right twice: a figure we computed is a figure we have to defend, and a
+figure Ahrefs computed is one he can check in Ahrefs.
+
+Rules on it, and they are not optional:
+- **A cost to buy. Never worth, earns, returns, or a lead count.** That line
+  is in `seo-content-production/references/house-standards.md` §12, and this
+  does not cross it: the price of a click is what an auction charges, not a
+  projection about their business.
+- Estimated, labelled, rounded. `check_strategy_doc.py` fails the document
+  otherwise.
+- **Once**, here. Not in the summary as well.
+
+#### What the section reads like when all four land
+
+> ## 13. Twelve-month objectives
+>
+> | What we measure | Today | By month 3 | By month 12 |
+> |---|---|---|---|
+> | Quality keywords on page one | 12 | 22 | 45 |
+> | Keywords we are competing for | 14 | 45 | 120 |
+> | Where you sit for the keywords that matter | 22.9 | 18.0 | 12.0 |
+> | Visits from Google search | 201/mo | 280/mo | 500/mo |
+> | Map points in the local pack | 5 of 49 | 9 of 49 | 18 of 49 |
+> | Pages built around a researched keyword | 27 | 38 | 68 |
+>
+> The 45 are worth an estimated 12,400 searches a month between them. Around
+> 38 are commercial keywords — somebody looking to place an order. The rest
+> are easier terms that move early and show the work is landing before the
+> competitive ones do.
+>
+> The visits donkeytees.ca gets from Google today would cost about $13 a
+> month to buy through Google Ads. T-Shirt Elephant's would cost about
+> $18,500. That gap is what this plan goes after.
+>
+> These are goals, not guarantees. Google decides what it shows, and your
+> competitors are working too. What we commit to is the work in this
+> document, the measurement that shows whether it is landing, and telling
+> you plainly which parts are and which are not.
+
+Six rows, four columns, three sentences. No chart — once each row carries a
+month-three figure and the demand behind it, there is nothing a bar chart of
+the same numbers adds.
 
 ---
 
