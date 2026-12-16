@@ -1026,12 +1026,27 @@ add_action( 'wp_ajax_six_save_service_setup', function() {
  * where it came from, and a metric nothing can measure is returned with an
  * empty value for the advisor to fill in by hand rather than guessed at.
  */
-add_action( 'wp_ajax_six_suggest_metrics', function() {
-    check_ajax_referer( 'six_nonce', 'nonce' );
-    if ( ! Six_Roles::is_advisor() && ! current_user_can( 'manage_options' ) ) wp_send_json_error( 'Permission denied.' );
-    $client_id = intval( $_POST['client_id'] ?? 0 );
-    $slug      = sanitize_key( $_POST['service_slug'] ?? '' );
-    if ( ! $client_id || ! $slug ) wp_send_json_error( 'Missing client or service.' );
+/**
+ * Read every figure the connected accounts can give for one service.
+ *
+ * Extracted from the Pull Metrics handler so two callers share one path:
+ * the advisor pressing Pull Metrics, which writes the figures straight into
+ * the metric rows, and the older review flow, which shows them first. A
+ * second copy of this would drift, and the half that drifted would be the
+ * one nobody was looking at.
+ *
+ * Returns rows, the sources it reached, and whether anything answered —
+ * never a bare false, so a caller cannot read a failure as an empty result.
+ *
+ * @return array{rows:array[],sources:string[],has_live:bool,error:string}
+ */
+function six_gather_live_metrics( $client_id, $slug ) {
+    $client_id = (int) $client_id;
+    $slug      = sanitize_key( $slug );
+    if ( ! $client_id || ! $slug ) {
+        return array( 'rows' => array(), 'sources' => array(), 'has_live' => false,
+                      'error' => 'Missing client or service.' );
+    }
     @set_time_limit( 90 );
 
     $rows    = array();
@@ -1344,10 +1359,11 @@ add_action( 'wp_ajax_six_suggest_metrics', function() {
     }
 
     if ( ! $rows ) {
-        wp_send_json_error( $sources
-            ? implode( ' ', $sources )
-            : 'Nothing is connected yet for this service, so there are no real figures to read. '
-              . 'Connect GA4 or the service account under Data Sources, or enter the metrics by hand.' );
+        return array( 'rows' => array(), 'sources' => $sources, 'has_live' => false,
+            'error' => $sources
+                ? implode( ' ', $sources )
+                : 'Nothing is connected yet for this service, so there are no real figures to read. '
+                  . 'Connect GA4 or the service account under Data Sources, or enter the metrics by hand.' );
     }
 
     // De-duplicate on key, keeping the first — which, because GA4 and Search
@@ -1402,13 +1418,167 @@ add_action( 'wp_ajax_six_suggest_metrics', function() {
         }
     }
 
+    return array( 'rows' => $unique, 'sources' => $sources, 'has_live' => $live, 'error' => '' );
+}
+
+add_action( 'wp_ajax_six_suggest_metrics', function() {
+    check_ajax_referer( 'six_nonce', 'nonce' );
+    if ( ! Six_Roles::is_advisor() && ! current_user_can( 'manage_options' ) ) wp_send_json_error( 'Permission denied.' );
+    $got = six_gather_live_metrics( intval( $_POST['client_id'] ?? 0 ),
+                                    sanitize_key( $_POST['service_slug'] ?? '' ) );
+    if ( $got['error'] ) wp_send_json_error( $got['error'] );
     wp_send_json_success( array(
-        'metrics'  => $unique,
-        'sources'  => $sources,
-        'has_live' => $live,
+        'metrics'  => $got['rows'],
+        'sources'  => $got['sources'],
+        'has_live' => $got['has_live'],
         'note'     => 'These are current measured values, read from the connected accounts listed above. '
                     . 'Targets are left blank on purpose — set them from the strategy, not from a guess.',
     ) );
+} );
+
+/**
+ * Pull Metrics, as the advisor asked for it.
+ *
+ * His words: "I have to pull data each time and then set the before value to
+ * the one that I added before as now, now will be now and target will stay
+ * the same. It is a manual work."
+ *
+ * So this does that rotation itself, for every metric an integration can
+ * measure, in one press:
+ *
+ *   before  <-  whatever "now" said before this pull
+ *   now     <-  the figure just read
+ *   target  <-  untouched. It comes from the strategy, never from a pull.
+ *
+ * A metric the catalogue has no source for is left completely alone. Nothing
+ * refreshes it, and overwriting a hand-entered figure with a blank because a
+ * pull had nothing to say about it is the kind of silent loss this codebase
+ * has shipped before.
+ *
+ * Rows that did not exist yet are created, which is the other half of the
+ * ask: "if there is any new metric it will create a new box for it."
+ */
+add_action( 'wp_ajax_six_pull_service_metrics', function() {
+    check_ajax_referer( 'six_nonce', 'nonce' );
+    if ( ! Six_Roles::is_advisor() && ! current_user_can( 'manage_options' ) ) wp_send_json_error( 'Permission denied.' );
+    global $wpdb;
+
+    $client_id = intval( $_POST['client_id'] ?? 0 );
+    $slug      = sanitize_key( $_POST['service_slug'] ?? '' );
+    if ( ! $client_id || ! $slug ) wp_send_json_error( 'Missing client or service.' );
+
+    $got = six_gather_live_metrics( $client_id, $slug );
+    if ( $got['error'] && ! $got['rows'] ) wp_send_json_error( $got['error'] );
+
+    $tbl = $wpdb->prefix . 'six_metrics';
+    $has_cols = class_exists( 'Six_Dash_Metrics' );
+    if ( $has_cols ) Six_Dash_Metrics::ensure_metric_columns();
+
+    $updated = array(); $created = array(); $failed = array();
+
+    // Suppressed: an unsuppressed print_error writes HTML into the response
+    // body and corrupts the JSON this panel reads.
+    $wpdb->suppress_errors( true );
+
+    foreach ( $got['rows'] as $r ) {
+        $label = sanitize_text_field( (string) ( $r['label'] ?? '' ) );
+        $now   = sanitize_text_field( (string) ( $r['current'] ?? '' ) );
+        if ( $label === '' || $now === '' ) continue;
+
+        $key    = (string) ( $r['key'] ?? '' );
+        $source = $has_cols ? Six_Dash_Metrics::source_for( $key ?: $label ) : '';
+
+        $row = $wpdb->get_row( $wpdb->prepare(
+            "SELECT id, current_value FROM {$tbl} WHERE client_id=%d AND service_slug=%s AND label=%s",
+            $client_id, $slug, $label ), ARRAY_A );
+
+        $data = array(
+            // THE ROTATION. The old "now" becomes "before", which is the hand
+            // work this endpoint exists to remove. A pull that reads the same
+            // figure twice would otherwise set before and now to the same
+            // number and report no change where there was none to report.
+            'previous_value' => $row ? (string) $row['current_value'] : sanitize_text_field( (string) ( $r['previous'] ?? '' ) ),
+            'current_value'  => $now,
+            'unit'           => sanitize_text_field( (string) ( $r['unit'] ?? '' ) ),
+            'updated_at'     => current_time( 'mysql' ),
+        );
+        if ( $has_cols ) $data['source'] = $source;
+
+        if ( $row ) {
+            $was = (string) $row['current_value'];
+            $ok  = $wpdb->update( $tbl, $data, array( 'id' => (int) $row['id'] ) );
+            if ( $ok === false ) { $failed[ $label ] = $wpdb->last_error ?: 'update failed'; continue; }
+            $updated[] = $label;
+            if ( class_exists( 'Six_Dash_Metrics' ) ) {
+                $tgt = (string) $wpdb->get_var( $wpdb->prepare(
+                    "SELECT target_value FROM {$tbl} WHERE id=%d", (int) $row['id'] ) );
+                Six_Dash_Metrics::announce_target_if_reached( $client_id, $slug, $label, $was, $now, $tgt );
+            }
+        } else {
+            $data['client_id']    = $client_id;
+            $data['service_slug'] = $slug;
+            $data['label']        = $label;
+            $data['target_value'] = '';
+            // A metric nobody has seen before arrives UNPUBLISHED. The advisor
+            // decides what the customer sees; a pull that silently put six new
+            // figures on a customer's dashboard would be the portal deciding.
+            if ( $has_cols ) $data['published'] = 0;
+            $ok = $wpdb->insert( $tbl, $data );
+            if ( $ok === false ) { $failed[ $label ] = $wpdb->last_error ?: 'insert failed'; continue; }
+            $created[] = $label;
+        }
+    }
+    $wpdb->suppress_errors( false );
+
+    if ( $failed ) {
+        error_log( '6ix Metrics: pull failed for ' . count( $failed ) . ' row(s), client '
+                   . $client_id . ': ' . implode( '; ', $failed ) );
+    }
+
+    // Reported, never swallowed. A write that failed while the panel said
+    // "updated" is the mistake this codebase keeps making.
+    wp_send_json_success( array(
+        'updated'  => $updated,
+        'created'  => $created,
+        'failed'   => $failed,
+        'sources'  => $got['sources'],
+        'message'  => sprintf(
+            '%d updated, %d new%s. Before was moved on for each one; targets untouched.',
+            count( $updated ), count( $created ),
+            $failed ? ', ' . count( $failed ) . ' could not be written' : '' ),
+    ) );
+} );
+
+/** The checkbox: does the customer see this metric? */
+add_action( 'wp_ajax_six_set_metric_published', function() {
+    check_ajax_referer( 'six_nonce', 'nonce' );
+    if ( ! Six_Roles::is_advisor() && ! current_user_can( 'manage_options' ) ) wp_send_json_error( 'Permission denied.' );
+    global $wpdb;
+
+    $id  = intval( $_POST['metric_id'] ?? 0 );
+    $on  = ! empty( $_POST['published'] ) && $_POST['published'] !== '0' ? 1 : 0;
+    if ( ! $id ) wp_send_json_error( 'Missing metric.' );
+    if ( ! class_exists( 'Six_Dash_Metrics' ) ) wp_send_json_error( 'Metrics class unavailable.' );
+
+    $cols = Six_Dash_Metrics::ensure_metric_columns();
+    if ( ! empty( $cols['failed'] ) ) {
+        wp_send_json_error( 'The published column could not be added: '
+            . implode( '; ', $cols['failed'] ) . '. Nothing was changed.' );
+    }
+
+    $tbl = $wpdb->prefix . 'six_metrics';
+    $wpdb->suppress_errors( true );
+    $ok  = $wpdb->update( $tbl, array( 'published' => $on ), array( 'id' => $id ) );
+    $err = $wpdb->last_error;
+    $wpdb->suppress_errors( false );
+
+    // $wpdb->update returns 0 for "matched but unchanged", which is a success.
+    // Only false is a failure, and it is reported as one.
+    if ( $ok === false ) {
+        error_log( '6ix Metrics: publish toggle failed for metric ' . $id . ': ' . $err );
+        wp_send_json_error( $err ?: 'The change could not be saved.' );
+    }
+    wp_send_json_success( array( 'id' => $id, 'published' => $on ) );
 } );
 
 add_action( 'wp_ajax_six_delete_metric', function() {

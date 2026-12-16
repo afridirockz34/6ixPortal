@@ -712,7 +712,76 @@ class Six_Tracking {
 			"SELECT DISTINCT client_id FROM {$wpdb->prefix}six_client_services WHERE status='active'"
 		);
 		foreach ( $ids as $id ) self::sync_client( (int) $id );
+		self::refresh_auto_metrics();
 		self::send_work_log_digests();
+	}
+
+	/**
+	 * Every metric an integration can measure, refreshed for every active
+	 * service, once a day.
+	 *
+	 * The advisor asked for this: "automatic metrics should get updated all
+	 * of them daily 8am, including the metrics and graphs in the services
+	 * pages." Pressing Pull Metrics does the same thing on demand; this is
+	 * so nobody has to.
+	 *
+	 * Only rows whose catalogue entry names a source. A metric the advisor
+	 * typed themselves is left exactly alone — overwriting a hand-entered
+	 * figure, or blanking it because a pull had nothing to say about it, is
+	 * the silent loss this codebase keeps shipping.
+	 */
+	public static function refresh_auto_metrics() {
+		global $wpdb;
+		if ( ! function_exists( 'six_gather_live_metrics' ) || ! class_exists( 'Six_Dash_Metrics' ) ) return 0;
+		Six_Dash_Metrics::ensure_metric_columns();
+
+		$tbl  = $wpdb->prefix . 'six_metrics';
+		$svcs = (array) $wpdb->get_results(
+			"SELECT client_id, service_slug FROM {$wpdb->prefix}six_client_services WHERE status='active'" );
+
+		$done = 0;
+		foreach ( $svcs as $svc ) {
+			$client_id = (int) $svc->client_id;
+			$slug      = (string) $svc->service_slug;
+			$got       = six_gather_live_metrics( $client_id, $slug );
+			if ( empty( $got['rows'] ) ) continue;
+
+			$wpdb->suppress_errors( true );
+			foreach ( $got['rows'] as $r ) {
+				$label = sanitize_text_field( (string) ( $r['label'] ?? '' ) );
+				$now   = sanitize_text_field( (string) ( $r['current'] ?? '' ) );
+				if ( $label === '' || $now === '' ) continue;
+				if ( ! Six_Dash_Metrics::is_auto( $r['key'] ?? $label ) ) continue;
+
+				$row = $wpdb->get_row( $wpdb->prepare(
+					"SELECT id, current_value, target_value FROM {$tbl}
+					  WHERE client_id=%d AND service_slug=%s AND label=%s",
+					$client_id, $slug, $label ), ARRAY_A );
+				// Nothing is CREATED here. A new metric appearing on a
+				// customer's dashboard overnight, with no advisor having
+				// looked at it, is the portal deciding what the client sees.
+				// Pull Metrics creates it, unpublished, for a person to tick.
+				if ( ! $row ) continue;
+				if ( (string) $row['current_value'] === $now ) continue;
+
+				$ok = $wpdb->update( $tbl, array(
+					'previous_value' => (string) $row['current_value'],
+					'current_value'  => $now,
+					'updated_at'     => current_time( 'mysql' ),
+				), array( 'id' => (int) $row['id'] ) );
+
+				if ( $ok === false ) {
+					error_log( '6ix Metrics: daily refresh failed for "' . $label . '" client '
+					           . $client_id . ': ' . ( $wpdb->last_error ?: 'update failed' ) );
+					continue;
+				}
+				$done++;
+				Six_Dash_Metrics::announce_target_if_reached(
+					$client_id, $slug, $label, $row['current_value'], $now, $row['target_value'] );
+			}
+			$wpdb->suppress_errors( false );
+		}
+		return $done;
 	}
 
 	/**

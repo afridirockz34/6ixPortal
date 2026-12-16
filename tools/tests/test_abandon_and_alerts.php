@@ -131,9 +131,15 @@ check( 'the flag is written before the send, not after',
 		< strpos( $dm, "six_send_system_email( 'metric_target_reached'" ),
 	'a mail server that times out should not leave them able to get it again' );
 
-check( 'both write paths call it',
-	substr_count( $ajx, 'announce_target_if_reached' ) === 2,
-	'the advisor types a figure, and the advisor accepts a proposed one' );
+check( 'every write path calls it',
+	substr_count( $ajx, 'announce_target_if_reached' ) === 3,
+	'the advisor types a figure, the advisor accepts a proposed one, and Pull '
+	. 'Metrics writes one — a figure that crosses its target by being pulled '
+	. 'has still crossed it' );
+check( 'and the daily refresh does too',
+	strpos( file_get_contents( $root . '/portal/class-tracking.php' ),
+	        'announce_target_if_reached' ) !== false,
+	'most targets will be crossed overnight, not while an advisor is looking' );
 check( 'each reads the old value before writing the new one',
 	strpos( $ajx, 'SELECT current_value, service_slug, label FROM' ) !== false
 	&& strpos( $ajx, 'SELECT id, current_value FROM' ) !== false,

@@ -37,6 +37,7 @@ $root = dirname( __DIR__, 2 );
 $cust = file_get_contents( $root . '/portal/templates/customer-dashboard.php' );
 $adv  = file_get_contents( $root . '/portal/templates/advisor-dashboard.php' );
 $trk  = file_get_contents( $root . '/portal/class-tracking.php' );
+$ajx  = file_get_contents( $root . '/portal/ajax-handlers.php' );
 $tsk  = file_get_contents( $root . '/portal/class-tasks.php' );
 
 // ── Optimization proof ───────────────────────────────────────────────────
@@ -235,6 +236,102 @@ check( 'the migration runs on both hooks',
 check( 'and is guarded for the test harness',
 	strpos( $dm_src, "if ( function_exists( 'add_action' ) ) {" ) !== false,
 	'the suite loads this class with no WordPress around it' );
+
+// ── The panel itself ─────────────────────────────────────────────────────
+echo "\n── One box per measurable metric, not per saved row ─────────────────\n";
+
+check( 'the panel merges the catalogue with the saved rows',
+	strpos( $adv, 'Six_Dash_Metrics::measurable($slug)' ) !== false
+	&& strpos( $adv, '$svc_boxes' ) !== false );
+check( 'a metric with no figure yet still gets a box',
+	strpos( $adv, 'Not pulled yet' ) !== false,
+	'"we can measure this and nobody turned it on" was invisible in a list '
+	. 'built from saved rows' );
+check( 'and it says how to fill it',
+	strpos( $adv, 'Press Pull Metrics to read it from' ) !== false );
+check( 'a row the advisor invented is kept, not dropped for being uncatalogued',
+	strpos( $adv, "'custom' => class_exists('Six_Dash_Metrics')" ) !== false );
+check( 'an auto metric is badged auto with its source',
+	strpos( $adv, '>Auto</span>' ) !== false );
+check( 'a manual one is badged manual',
+	strpos( $adv, '>Manual</span>' ) !== false
+	&& strpos( $adv, 'update by hand' ) !== false,
+	'the client asked for custom metrics to be visually distinct, because they '
+	. 'are the ones that go stale silently' );
+check( 'a custom row says it is the advisor\'s own',
+	strpos( $adv, 'Your own metric' ) !== false );
+
+echo "\n── The checkbox decides what the customer sees ──────────────────────\n";
+
+check( 'every saved box carries a publish checkbox',
+	strpos( $adv, 'class="six-metric-pub"' ) !== false
+	&& strpos( $adv, "Show on the customer's dashboard" ) !== false );
+check( 'a missing column reads as published, not hidden',
+	strpos( $adv, "!isset(\$met->published) || (int)\$met->published === 1" ) !== false,
+	'a migration that hid live metrics is worse than the gap it closes' );
+check( 'the toggle reverts itself when the write fails',
+	strpos( $adv, 'self.checked=!on;' ) !== false,
+	'a tick that stays ticked while the write failed is an advisor believing '
+	. 'a metric is live when the customer cannot see it' );
+check( 'the endpoint exists and reports a refused write',
+	strpos( $ajx, "wp_ajax_six_set_metric_published" ) !== false
+	&& strpos( $ajx, "if ( \$ok === false ) {" ) !== false );
+check( 'matched-but-unchanged is not read as a failure',
+	strpos( $ajx, 'returns 0 for "matched but unchanged"' ) !== false,
+	'$wpdb->update returns 0 when the value was already what you set' );
+check( 'the customer only sees published rows',
+	strpos( $cust, "(int) \$m->published === 1" ) !== false );
+// A fragment that sits inside one line. Flattening is not enough on its
+// own here: the comment is a /* */ block, so collapsing whitespace leaves
+// the leading "*" of each continuation line in the middle of the sentence.
+check( '  filtered in PHP so a missing column cannot blank the dashboard',
+	strpos( $cust, 'fail the whole query on an unknown column' ) !== false );
+
+echo "\n── Pull Metrics writes, and rotates before/now ──────────────────────\n";
+
+check( 'there is one gatherer, shared by both callers',
+	strpos( $ajx, 'function six_gather_live_metrics(' ) !== false
+	&& substr_count( $ajx, 'six_gather_live_metrics(' ) >= 3,
+	'a second copy would drift, and the half that drifted would be the one '
+	. 'nobody was looking at' );
+check( 'the pull endpoint exists',
+	strpos( $ajx, 'wp_ajax_six_pull_service_metrics' ) !== false );
+check( 'THE ROTATION: the old now becomes before',
+	strpos( $ajx, "'previous_value' => \$row ? (string) \$row['current_value']" ) !== false,
+	'this is the hand work the endpoint exists to remove' );
+check( 'targets are never touched by a pull',
+	strpos( $ajx, 'It comes from the strategy, never from a pull' ) !== false );
+check( 'a metric nothing can measure is left completely alone',
+	strpos( $ajx, 'A metric the catalogue has no source for is left completely alone' ) !== false,
+	'overwriting a hand-entered figure with a blank is silent loss' );
+check( 'a brand new metric is created unpublished',
+	strpos( $ajx, "\$data['published'] = 0;" ) !== false,
+	'a pull that silently put six new figures on a dashboard would be the '
+	. 'portal deciding what the client sees' );
+check( 'the write is suppressed so the JSON is not corrupted',
+	strpos( $ajx, "\$wpdb->suppress_errors( true );" ) !== false );
+check( 'and a failed write is named in the response',
+	strpos( $ajx, "'failed'   => \$failed," ) !== false
+	&& strpos( $ajx, 'Reported, never swallowed' ) !== false );
+
+echo "\n── Daily at 8am, without anybody pressing anything ──────────────────\n";
+
+check( 'the daily sync refreshes the auto metrics',
+	strpos( $trk, 'function refresh_auto_metrics()' ) !== false
+	&& strpos( $trk, 'self::refresh_auto_metrics();' ) !== false );
+check( 'it skips anything manual',
+	strpos( $trk, 'Six_Dash_Metrics::is_auto(' ) !== false );
+check( 'it creates nothing overnight',
+	strpos( $trk, 'Nothing is CREATED here' ) !== false,
+	'a new metric appearing on a dashboard with no advisor having looked at '
+	. 'it is the portal deciding' );
+check( 'an unchanged figure is not rewritten',
+	strpos( $trk, "=== \$now ) continue;" ) !== false,
+	'rotating before/now on an identical pull would erase the real previous' );
+check( 'a failed row is logged and the rest carry on',
+	strpos( $trk, 'daily refresh failed for' ) !== false );
+check( 'the sync runs at 08:00 site time',
+	strpos( $trk, "strtotime( 'today 08:00', \$now )" ) !== false );
 
 echo "\nPassed: $pass  Failed: $fail\n";
 exit( $fail ? 1 : 0 );

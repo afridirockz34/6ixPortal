@@ -23,7 +23,18 @@ $advisor     = $advisor_id ? get_userdata( $advisor_id ) : null;
 // tab to decide whether to show a "Your Team" breakdown at all.
 $all_advisors = six_get_client_advisors_grouped( $user_id );
 $services    = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}six_client_services WHERE client_id=%d ORDER BY status DESC", $user_id ) );
+/* Only what the advisor ticked.
+ *
+ * Filtered in PHP rather than in the WHERE clause on purpose: `published`
+ * is added by a migration, and a database it has not reached yet would
+ * fail the whole query on an unknown column and leave the customer with a
+ * blank dashboard. An absent column means every row shows, which is the
+ * behaviour before the column existed and the column's own default. */
+if ( class_exists( 'Six_Dash_Metrics' ) ) Six_Dash_Metrics::ensure_metric_columns();
 $metrics     = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}six_metrics WHERE client_id=%d ORDER BY service_slug,label", $user_id ) );
+$metrics     = array_values( array_filter( (array) $metrics, function ( $m ) {
+	return ! isset( $m->published ) || (int) $m->published === 1;
+} ) );
 $recs        = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}six_recommendations WHERE client_id=%d AND status='active' ORDER BY created_at DESC LIMIT 10", $user_id ) );
 $reports     = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}six_reports WHERE client_id=%d ORDER BY created_at DESC", $user_id ) );
 $checkout    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}six_checkout_progress WHERE user_id=%d", $user_id ) );
