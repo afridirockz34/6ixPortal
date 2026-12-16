@@ -1521,6 +1521,139 @@ check("the audit carries the same contract",
 check("  and numbers its sections",
       "### Numbered sections" in AUDIT_TPL)
 
+
+# ── The one dollar figure the objectives are allowed ─────────────────────
+#
+# The objectives section is where a client decides whether a year was worth
+# thirty thousand dollars, and a count of keywords does not answer that. So
+# it may say what the clicks it targets would COST to buy through Google
+# Ads — a market price, which is the only reason it survives the no-ROI
+# rule at all.
+#
+# The line it must not cross is one word wide: "would cost" is a price,
+# "is worth" and "would earn" are returns.
+
+PRICE = """# SEO Strategy
+
+## 13. 12-month objectives
+
+Reaching the 300 clicks a month this plan targets would cost approximately
+$870 a month through Google Ads, at the advertised cost per click for these
+keywords.
+"""
+_, price_out = run(PRICE, name="price.md")
+check("a cost framed as a price passes",
+      "[OK] The cost comparison is framed as a price" in price_out, price_out[:400])
+
+RETURN = """# SEO Strategy
+
+## 13. 12-month objectives
+
+This plan is worth $45,000 a year in new revenue, and should bring in 40 new
+leads a month once the pages are ranking.
+"""
+_, ret_out = run(RETURN, name="return.md")
+check("a revenue claim fails", "problem(s) with a money figure" in ret_out, ret_out[:400])
+check("  and the value claim is named", "a value claim about their business" in ret_out)
+check("  and the revenue word", "we do not project returns" in ret_out)
+check("  and the lead count", "a projection about their business" in ret_out)
+
+UNFRAMED = """# SEO Strategy
+
+## 13. 12-month objectives
+
+The keywords in this plan represent approximately $7,400 a month.
+"""
+_, unf_out = run(UNFRAMED, name="unframed.md")
+check("a dollar figure with no cost framing fails",
+      "would COST to buy" in unf_out,
+      "an unframed figure in a strategy reads as money coming in")
+
+UNROUNDED = """# SEO Strategy
+
+## 13. 12-month objectives
+
+Reaching the 300 clicks a month this plan targets would cost $7,412.88 a month
+through Google Ads, at the advertised cost per click for these keywords.
+"""
+_, unr_out = run(UNROUNDED, name="unrounded.md")
+check("an unhedged money figure is flagged",
+      "not marked as an estimate" in unr_out,
+      "it is a modelled auction price and it is rounded")
+
+# A figure inside backticks is a quotation, not a claim. The benchmark
+# discusses rounding with `approximately $23,600/month` and `$23,655` as
+# worked examples, and the first version read both as promises.
+QUOTED = """# SEO Strategy
+
+## 13. 12-month objectives
+
+Round every estimate: write `approximately $23,600/month`, never `$23,655`.
+The last three digits are noise.
+"""
+_, q_out = run(QUOTED, name="quoted.md")
+check("a money figure inside backticks is not a claim",
+      "problem(s) with a money figure" not in q_out, q_out[:300])
+
+BM = (REPO / ".claude/skills/seo-strategy-builder/assets/client-letter-benchmark.md").read_text(encoding="utf-8")
+_, bm_out = run(BM, name="bench-money.md")
+check("the benchmark's own cost sentence is not flagged",
+      "problem(s) with a money figure" not in bm_out,
+      "a check that fails the benchmark is wrong, whatever it is measuring\n"
+      + bm_out[:400])
+
+# ── The script that produces the figure ──────────────────────────────────
+import csv as _csv
+KW = TMP / "kw-value.csv"
+with KW.open("w", newline="", encoding="utf-8") as fh:
+    w = _csv.writer(fh)
+    w.writerow(["#", "Keyword", "Intent", "Est. MSV", "CPC", "Difficulty", "Priority", "Target Page"])
+    w.writerow(["1", "custom hoodies", "Commercial", "2300", "2.80", "Low", "1", "Service Page"])
+    w.writerow(["2", "custom hats canada", "Commercial", "1300", "1.95", "Low", "1", "Service Page"])
+    w.writerow(["3", "embroidery machine", "Informational", "5100", "", "Low", "3", "Blog Post"])
+    # Priority 1 AND no CPC — the row that exercises the skip. With it at
+    # priority 3 the priority filter caught it first and the no-CPC branch
+    # was never reached, so the assertion below tested nothing.
+    w.writerow(["4", "corporate polos", "Commercial", "900", "", "Low", "1", "Service Page"])
+
+VALUE = REPO / ".claude/skills/seo-strategy-builder/scripts/traffic_value.py"
+r = subprocess.run([sys.executable, str(VALUE), str(KW), "--clicks", "300", "--priority", "1"],
+                   capture_output=True, text=True)
+out = r.stdout + r.stderr
+check("the value script runs", r.returncode == 0, out[:400])
+check("  it weights the CPC by volume, not a flat average",
+      "Volume-weighted CPC" in out and "$2.49" in out,
+      "(2300*2.80 + 1300*1.95) / 3600 = 2.493; a flat average would be 2.375\n" + out)
+check("  it rounds the cost rather than claiming cents",
+      "$750 a month" in out, out)
+check("  it names the keywords it had no CPC for",
+      "Skipped, no CPC" in out,
+      "counting them as free makes the plan look cheaper to buy than it is")
+check("  and it writes the sentence as a cost",
+      "would cost approximately" in out and "never as a return" in out)
+
+r2 = subprocess.run([sys.executable, str(VALUE), str(KW), "--clicks", "300"],
+                    capture_output=True, text=True)
+check("without --priority it counts every keyword that has a CPC",
+      "Keywords counted:        2" in (r2.stdout + r2.stderr)
+      and "Skipped, no CPC:         2" in (r2.stdout + r2.stderr), r2.stdout[:400])
+
+NOCPC = TMP / "kw-nocpc.csv"
+NOCPC.write_text("#,Keyword,Est. MSV,Priority\n1,custom hoodies,2300,1\n", encoding="utf-8")
+r3 = subprocess.run([sys.executable, str(VALUE), str(NOCPC), "--clicks", "300"],
+                    capture_output=True, text=True)
+check("a set with no CPC column refuses rather than guessing",
+      r3.returncode != 0 and "No CPC column" in (r3.stdout + r3.stderr),
+      "a cost figure is not something to estimate by hand")
+
+DA2 = (REPO / ".claude/skills/seo-strategy-builder/references/document-assembly.md").read_text(encoding="utf-8")
+check("the contract sends the model to the script, not to its own arithmetic",
+      "Do not write that figure by hand" in DA2 and "traffic_value.py" in DA2)
+KS2 = (REPO / ".claude/skills/seo-strategy-builder/references/keyword-strategy.md").read_text(encoding="utf-8")
+check("and the keyword set documents the CPC column",
+      "One optional column: `CPC`" in KS2
+      and "never scored as free" in KS2)
+
 print()
 print(f"Passed: {passed}  Failed: {failed}")
 sys.exit(1 if failed else 0)

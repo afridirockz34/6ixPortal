@@ -54,6 +54,20 @@ informational, then comparison, then authority.
 
 Every column, every row. No blanks.
 
+**One optional column: `CPC`.** Ahrefs Keywords Explorer gives it, and it is
+what `scripts/traffic_value.py` needs to work out what the traffic this plan
+targets would cost to buy through Google Ads — the figure the objectives
+section uses to answer "what am I getting for thirty thousand dollars". Leave
+it out and there is simply no cost figure; do not estimate one by hand.
+
+| # | Keyword | Intent | Est. MSV | CPC | Difficulty | Priority | Target Page |
+|---|---|---|---|---|---|---|---|
+| 1 | custom hoodies | Commercial | 2,300 | $2.80 | Low | 1 | Service Page |
+
+A keyword with no CPC is **skipped and counted**, never scored as free —
+treating it as zero drags the average down and makes the plan look cheaper
+to buy than it is, which is an error in the direction that flatters us.
+
 ### Where they rank today — the column that has to be right
 
 **A strategy went out with a "Today" column that said the client ranked 1

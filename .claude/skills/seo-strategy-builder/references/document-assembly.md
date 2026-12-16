@@ -428,6 +428,19 @@ positions we are going after.
 > advertised cost per click for these keywords, would run to approximately
 > $7,400 a month.
 
+**Do not write that figure by hand. Compute it:**
+
+```bash
+python scripts/traffic_value.py keywords.csv --clicks 300 --priority 1
+```
+
+It reads the keyword set's own `CPC` column, weights it by search volume so
+one obscure expensive keyword cannot set the price for the whole plan,
+multiplies by the click target already in the objectives table, and prints
+the sentence to use. A money figure is the number a client takes to their
+accountant, and this repository has already shipped a ranking nobody
+measured — the same mistake with a dollar sign on it is worse.
+
 Rules on that figure, and they are not optional:
 - It is **estimated**, labelled, rounded, and sourced to Ahrefs CPC.
 - It is **what the traffic would cost to buy**, never revenue, never leads,

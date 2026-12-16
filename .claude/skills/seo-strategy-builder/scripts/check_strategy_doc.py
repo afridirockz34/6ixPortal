@@ -1526,6 +1526,99 @@ def find_unsourced_positions(text: str):
     return out
 
 
+# ── A money figure in the objectives ──────────────────────────────────────
+#
+# The objectives section is where a client decides whether a year was worth
+# thirty thousand dollars, and a count of keywords does not answer that. So
+# the section is allowed ONE dollar figure: what the clicks it targets would
+# cost to buy through Google Ads.
+#
+# That is a market price, not a projection about their business, which is
+# the only reason it survives the no-ROI rule at all. The rule it must not
+# cross is one word wide — "would cost" is a price, "is worth" and "would
+# earn" and "would bring in" are returns, and we do not promise those.
+#
+# A fabricated money figure is worse than the fabricated ranking this file
+# already refuses: it is the number a client takes to their accountant.
+# scripts/traffic_value.py computes it from the keyword set's own CPC
+# column, and these checks refuse a claim that does not carry the words
+# making it checkable.
+
+MONEY = re.compile(r"(?<![\w.])\$\s?\d[\d,]*(?:\.\d+)?(?:\s?[kKmM]\b)?")
+
+# A price. One of these has to be within reach of the figure.
+COST_FRAME = re.compile(
+    r"\b(?:would cost|costs?|cost of buying|to buy|buying (?:that|this|the same)|"
+    r"through google ads|in google ads|cost per click|advertised cost)\b",
+    re.IGNORECASE)
+
+# A return. None of these may be.
+RETURN_CLAIM = [
+    (r"\b(?:is|are|would be) worth\b", 'a value claim about their business, not a price'),
+    (r"\bwould (?:earn|generate|return|bring in|make|deliver)\b", "a revenue projection"),
+    (r"\b(?:revenue|turnover|profit|roi|return on (?:ad )?(?:spend|investment))\b",
+     "we do not project returns — house-standards.md section 12"),
+    (r"\b(?:worth|value) of (?:that|this|the) (?:traffic|visitors?|leads?)\b",
+     "what traffic is worth to them is their figure, not ours"),
+    (r"\b\d+\s*(?:new )?(?:leads?|customers?|calls?|enquir|inquir|sales?)\b",
+     "a lead or sale count is a projection about their business"),
+]
+
+MONEY_NEAR = 240   # characters either side — roughly the sentence and its neighbours
+
+
+def find_money_problems(text: str):
+    """
+    Returns (problems, had_money). A document with no dollar figure is fine;
+    this only governs one that has them.
+    """
+    # A FIGURE INSIDE BACKTICKS IS A QUOTATION, NOT A CLAIM. The house
+    # benchmark discusses rounding with `approximately $23,600/month` and
+    # `$23,655` as worked examples, and the first version of this check read
+    # both as the document promising somebody $23,655. Blanked rather than
+    # removed, so every offset below still lines up with the real text.
+    text = re.sub(r"```.*?```", lambda m: " " * len(m.group(0)), text, flags=re.S)
+    # A span may WRAP — `approximately 4,500\norganic visits` is one span in
+    # a hard-wrapped file. Excluding the newline left those unmatched, which
+    # then mispaired every backtick after them. Bounded at 200 characters so
+    # a stray backtick cannot swallow the document.
+    text = re.sub(r"`[^`]{0,200}`", lambda m: " " * len(m.group(0)), text, flags=re.S)
+
+    out = []
+    hits = list(MONEY.finditer(text))
+    if not hits:
+        return out, False
+
+    for m in hits:
+        lo = max(0, m.start() - MONEY_NEAR)
+        hi = min(len(text), m.end() + MONEY_NEAR)
+        near = re.sub(r"\s+", " ", text[lo:hi])
+
+        if not COST_FRAME.search(near):
+            out.append((m.group(0),
+                        "no sentence near it says this is what the traffic would COST "
+                        "to buy. An unframed dollar figure in a strategy reads as a "
+                        "promise of money coming in"))
+
+        for pattern, why in RETURN_CLAIM:
+            rm = re.search(pattern, near, re.IGNORECASE)
+            if rm:
+                out.append((m.group(0) + "  — near \"" + rm.group(0) + "\"", why))
+
+        if not re.search(r"\b(?:approximately|about|around|roughly|estimated|an estimate)\b",
+                         near, re.IGNORECASE):
+            out.append((m.group(0),
+                        "not marked as an estimate. It is a modelled auction price, "
+                        "and it is rounded — say approximately"))
+
+    # Once, in the objectives. Not in the summary as well.
+    if len(hits) > 3:
+        out.append((f"{len(hits)} dollar figures",
+                    "the cost comparison is stated once, in the objectives. Repeating "
+                    "it in the summary turns a fact into a pitch"))
+    return out, True
+
+
 def find_month_plan_problems(text: str):
     """Reporting, and client-dependent work, sitting next to a month."""
     rows = month_rows(text)
@@ -2299,6 +2392,27 @@ def main():
             failures += 1
         else:
             print("\n[OK] No position is claimed without a source behind it")
+
+        # ── The one dollar figure the objectives are allowed ─────────────
+        money_bad, had_money = find_money_problems(text)
+        if money_bad:
+            print(f"\n[FAIL] {len(money_bad)} problem(s) with a money figure:")
+            seen_m = set()
+            for hit, why in money_bad:
+                line = f"       {hit} \u2014 {why}"
+                if line in seen_m:
+                    continue
+                seen_m.add(line)
+                print(line)
+            print("       The objectives may say what the traffic they target would COST")
+            print("       to buy through Google Ads. That is a market price. They may not")
+            print("       say what it is worth, earns or returns \u2014 those are projections")
+            print("       about the client's business and we do not make them.")
+            print("       scripts/traffic_value.py computes the figure from the keyword")
+            print("       set's own CPC column, so it is not one to write by hand.")
+            failures += 1
+        elif had_money:
+            print("\n[OK] The cost comparison is framed as a price, not a return")
 
         # ── Rule 0: one sentence, one fact, then say what it means ───────
         #
