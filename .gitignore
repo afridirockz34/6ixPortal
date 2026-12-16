@@ -50,9 +50,11 @@ composer.lock
 # save_client_artifact.
 #
 # `out/` alone was not enough: a preview written to the repo root was
-# committed and would have been deployed to the live site over SFTP, where a
-# client's strategy sits at a guessable URL. The name patterns below catch a
-# deliverable wherever it lands.
+# committed. It would NOT have reached the live site — deploy.yml excludes
+# `*.md` — but the rule is that this repo is the theme and the skills, not a
+# document store, and the next deliverable may not be a .md. The patterns
+# below are root-anchored, because `keyword-strategy.md` and
+# `report-template.md` are skill references that match the same words.
 out/
 /*-strategy*.md
 /*-audit*.md
