@@ -2921,7 +2921,6 @@ $next_billing=date('M 1, Y',strtotime('first day of next month'));
 .six-svc-switch button[aria-selected="true"]{color:#fff;background:linear-gradient(135deg,#FF6699,#8781BA)}
 
 
-.six-ai-badge{font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase;background:linear-gradient(135deg,var(--pink),#8781BA);color:white;padding:3px 8px;border-radius:100px}
 .six-ai-body{font-size:13px;color:var(--text2);line-height:1.8;min-height:60px}
 .six-ai-loading{display:flex;align-items:center;gap:10px;color:var(--text3);font-size:12px;padding:8px 0}
 .six-ai-spinner{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,102,153,0.3);border-top-color:var(--pink);animation:aiSpin 0.8s linear infinite;flex-shrink:0}
